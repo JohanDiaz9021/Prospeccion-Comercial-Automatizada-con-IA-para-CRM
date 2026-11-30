@@ -41,4 +41,9 @@ public interface SearchRunDAO {
     Map<Integer, Map<String, Long>> countResults(Collection<Integer> searchRunIds);
 
     List<ApolloSeenET> findSeenByRun(Integer searchRunId);
+
+    Optional<ApolloSeenET> findSeenById(Integer id);
+
+    /** Cambia el resultado solo si todavía es {@code from}; false si otra petición ya lo cambió. */
+    boolean changeSeenResult(Integer id, String from, String to);
 }

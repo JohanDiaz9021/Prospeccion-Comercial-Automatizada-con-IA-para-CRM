@@ -71,6 +71,10 @@ Para apagar: cierre las ventanas. MySQL (las dos opciones): `docker compose -f d
 
 `msa-prospeccion` siempre usa la base local. Con la base de desarrollo, `-CrearTablas` está bloqueado y el correo sigue siendo de prueba (no salen correos reales). La configuración común de los dos modos está en `comun.ps1`.
 
+### Un solo `.env` para todos
+
+Eureka, gateway, security, params y cotizaciones leen el `.env` de este repo **completo**, con `spring.config.import` que el script `servicio.ps1` indica por variable de entorno: los repos del CRM no se modifican. Lo que el script fija como variable de entorno tiene prioridad sobre el `.env`. `SERVER_PORT` del `.env` es el de msa-prospeccion (8099): cada servicio del CRM fija su propio puerto.
+
 ## Comprobaciones
 
 | URL | Qué debe responder |

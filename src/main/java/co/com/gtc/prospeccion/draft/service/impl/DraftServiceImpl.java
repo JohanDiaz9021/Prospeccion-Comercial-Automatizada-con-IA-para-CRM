@@ -189,7 +189,7 @@ public class DraftServiceImpl implements DraftService {
     // ---------- Redacción (4.3) ----------
 
     @Override
-    public DraftResponseDTO generate(Integer pmLeafletContactId, Integer userId) {
+    public DraftResponseDTO generate(Integer pmLeafletContactId, Integer userId, String instructions) {
         TenantConfigET config = activeConfig()
                 .filter(c -> c.getBaseMessage() != null && !c.getBaseMessage().isBlank())
                 .orElseThrow(DraftServiceImpl::baseMessageMissing);
@@ -213,7 +213,8 @@ public class DraftServiceImpl implements DraftService {
                         "Falta el estado de borrador 601/1 en sy_mastertable (V2__catalogos_y_etiquetas.sql)"));
         UserET author = userId != null ? userRepository.getReferenceById(userId) : currentUserProvider.getCurrentUser();
 
-        Written written = write(config.getBaseMessage(), config.getProfileOfInterest(), toContact(evidence));
+        Written written = write(config.getBaseMessage(), config.getProfileOfInterest(), toContact(evidence),
+                instructions);
 
         int version = draftDAO.findLatestByContact(pmLeafletContactId).map(d -> d.getVersion() + 1).orElse(1);
         DraftET draft = new DraftET();
@@ -238,7 +239,9 @@ public class DraftServiceImpl implements DraftService {
         log.info("Borrador v{} del contacto {} redactado ({} palabras, avisos: {})", version, pmLeafletContactId,
                 written.check().words(), written.check().warnings());
 
-        DraftResponseDTO response = draftMapper.toResponse(saved);
+        // describe y no solo el mapper: la pantalla reemplaza el borrador abierto por esta respuesta y necesita el
+        // nombre, la empresa y el correo del contacto (si no, muestra "Contacto 383" y "Sin correo").
+        DraftResponseDTO response = support.describe(saved);
         response.setStatusCode(DraftStatus.PENDING_REVIEW);
         fillCheck(response, written);
         return response;
@@ -282,12 +285,23 @@ public class DraftServiceImpl implements DraftService {
 
     /** Pide el borrador a Gemini, lo limpia y lo revisa; si tiene errores, pide otro (hasta {@link #MAX_ATTEMPTS}). */
     Written write(String baseMessage, String profileOfInterest, DraftContact contact) {
-        String knownData = knownData(profileOfInterest, contact);
+        return write(baseMessage, profileOfInterest, contact, null);
+    }
+
+    /**
+     * Igual, con las indicaciones del PM para esta versión (otro producto, algo más que ofrecer). Gemini las recibe
+     * aparte del mensaje base; también cuentan como datos conocidos para DraftRules (por ejemplo, una cifra que el
+     * PM escribió no es "inventada").
+     */
+    Written write(String baseMessage, String profileOfInterest, DraftContact contact, String instructions) {
+        boolean withInstructions = instructions != null && !instructions.isBlank();
+        String knownData = knownData(profileOfInterest, contact) + (withInstructions ? "\n" + instructions : "");
         String lastProblem = "";
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             GeminiDraftResult raw;
             try {
-                raw = gemini.draftEmail(baseMessage, profileOfInterest, contact);
+                raw = withInstructions ? gemini.draftEmail(baseMessage, profileOfInterest, contact, instructions)
+                        : gemini.draftEmail(baseMessage, profileOfInterest, contact);
             } catch (GeminiException.InvalidResponse e) {
                 lastProblem = "respuesta inválida";
                 log.warn("Gemini respondió un borrador inválido (intento {} de {})", attempt, MAX_ATTEMPTS);

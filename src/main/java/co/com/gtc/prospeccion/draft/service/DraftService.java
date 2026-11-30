@@ -32,7 +32,15 @@ public interface DraftService {
      * @param pmLeafletContactId contacto (pm_leafletcontact.ID) con su evidencia en la_evidence
      * @param userId             sc_user.ID que queda como CREATEDBY; null = el usuario de la petición
      */
-    DraftResponseDTO generate(Integer pmLeafletContactId, Integer userId);
+    default DraftResponseDTO generate(Integer pmLeafletContactId, Integer userId) {
+        return generate(pmLeafletContactId, userId, null);
+    }
+
+    /**
+     * Igual que {@link #generate(Integer, Integer)}, con indicaciones del PM para esta versión (por ejemplo, otro
+     * producto o algo más que ofrecer). Prevalecen sobre el mensaje base; null o vacío = solo el mensaje base.
+     */
+    DraftResponseDTO generate(Integer pmLeafletContactId, Integer userId, String instructions);
 
     /** Redacta un borrador para un contacto inventado, sin guardar nada (para ajustar el mensaje base). */
     DraftResponseDTO preview(DraftPreviewRequestDTO request);

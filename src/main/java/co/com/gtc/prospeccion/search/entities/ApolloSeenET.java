@@ -25,6 +25,12 @@ public class ApolloSeenET extends AuditableET {
     public static final String RESULT_DISCARDED_AI = "DESCARTADO_IA";
     public static final String RESULT_NO_EMAIL = "SIN_CORREO";
     public static final String RESULT_EXCLUDED = "EXCLUIDO";
+    /** Traída de Apollo (0 créditos) y a la espera de que el PM la desbloquee o la descarte. */
+    public static final String RESULT_PENDING = "PENDIENTE";
+    /** El PM pulsó Desbloquear y se está consiguiendo el correo (evita gastar dos veces con un doble clic). */
+    public static final String RESULT_UNLOCKING = "EN_PROCESO";
+    /** El PM decidió no desbloquearla. */
+    public static final String RESULT_DISCARDED_PM = "DESCARTADO_PM";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -49,4 +55,11 @@ public class ApolloSeenET extends AuditableET {
     /** pm_leafletcontact.ID, null si no se creó en el CRM. */
     @Column(name = "PM_LEAFLETCONTACTID")
     private Integer pmLeafletContactId;
+
+    /**
+     * Lo que devolvió la búsqueda de Apollo (nombre, cargo, empresa; JSON), para que el PM decida a quién desbloquear.
+     * Solo en PENDIENTE y mientras se desbloquea.
+     */
+    @Column(name = "CANDIDATE", columnDefinition = "TEXT")
+    private String candidateJson;
 }

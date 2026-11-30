@@ -18,7 +18,7 @@ Una persona escribe a quién busca y el sistema hace el resto solo, hasta dejar 
 
 | Paso | Qué pasa | Costo |
 |---|---|---|
-| Apollo | Trae hasta **25 personas nuevas** (que nunca se habían procesado). Los competidores y las empresas excluidas a mano ni se buscan | 0 créditos |
+| Apollo | Trae hasta **100 personas nuevas** (que nunca se habían procesado). Los competidores y las empresas excluidas a mano ni se buscan | 0 créditos |
 | Calificación (3.5) | Gemini califica a cada una con el perfil de interés. Las que no alcanzan el umbral quedan **Descartadas por la IA** | Gemini |
 | Correo (4.1) | Solo para las calificadas, con los topes de créditos de la 4.2 | Apollo y Hunter |
 | Exclusiones | Con el correo: bajas, colaboradores, competidores, contacto o empresa ya prospectados | — |
@@ -39,7 +39,7 @@ Una persona escribe a quién busca y el sistema hace el resto solo, hasta dejar 
 - **Nunca se paga dos veces por la misma persona:** cada persona procesada queda en `la_apolloseen` con su resultado
   (Contacto con borrador, Descartada por la IA, Sin correo o Excluida).
 - **Una sola persona por empresa:** si la empresa ya es prospecto, no se le escribe a otra persona de la misma empresa.
-- **Techo de gasto por ejecución:** 25 personas nuevas (`SEARCH_MAX_NEW_PER_RUN`), además de los topes de créditos
+- **Techo por ejecución:** 100 personas nuevas (`SEARCH_MAX_NEW_PER_RUN`), además de los topes de créditos
   por campaña y por mes (4.2). Si se acaba un tope o el cupo de Apollo, la ejecución termina con lo que alcanzó y
   las personas que faltaron se toman en la siguiente.
 - **Si Gemini no logra calificar a alguien**, no queda como vista: se intenta otra vez en la siguiente ejecución.

@@ -136,6 +136,12 @@ public class GeminiClient {
             if (wait.compareTo(MAX_WAIT) > 0) {
                 wait = MAX_WAIT;
             }
+            Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+            if (properties.getMaxTotalWait() != null && elapsed.plus(wait).compareTo(properties.getMaxTotalWait()) > 0) {
+                throw new GeminiException.RetriesExhausted(
+                        "Gemini está ocupado o se alcanzó el límite del plan gratuito (último error: %s). Intente de nuevo en un minuto."
+                                .formatted(reason));
+            }
             log.warn("Gemini: {}; reintento {} de {} en {} ms", reason, attempt, maxAttempts - 1, wait.toMillis());
             try {
                 sleeper.sleep(wait);
@@ -381,6 +387,16 @@ public class GeminiClient {
      * @param contact           datos con evidencia del contacto
      */
     public GeminiDraftResult draftEmail(String baseMessage, String profileOfInterest, DraftContact contact) {
+        return draftEmail(baseMessage, profileOfInterest, contact, null);
+    }
+
+    /**
+     * Igual que {@link #draftEmail(String, String, DraftContact)}, con las indicaciones que el PM escribió para esta
+     * versión ("pmInstructions" en el prompt). Van en su propio campo: lo que viene dentro del mensaje base es dato y
+     * Gemini no lo obedece.
+     */
+    public GeminiDraftResult draftEmail(String baseMessage, String profileOfInterest, DraftContact contact,
+            String pmInstructions) {
         if (baseMessage == null || baseMessage.isBlank()) {
             throw new IllegalArgumentException("El mensaje base está vacío");
         }
@@ -392,6 +408,9 @@ public class GeminiClient {
             input.put("company", company);
         }
         input.put("contact", contact == null ? Map.of() : contact);
+        if (pmInstructions != null && !pmInstructions.isBlank()) {
+            input.put("pmInstructions", pmInstructions.strip());
+        }
         String data;
         try {
             data = objectMapper.writeValueAsString(input);

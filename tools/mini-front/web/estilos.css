@@ -135,6 +135,27 @@ main { flex: 1; width: 100%; max-width: 1280px; margin: 0 auto; padding: var(--l
 }
 .tab:hover { color: var(--primary-500); }
 .tab.activa { color: var(--primary-500); border-bottom-color: var(--primary-500); font-weight: 700; }
+/* Barra principal: Por Aprobar y Buscar a la izquierda; Configuración y Herramientas a la derecha. */
+.tabs-espacio { flex: 1; }
+.tab.secundaria { font-size: 12px; }
+.tab-herramientas {
+  display: inline-flex; align-items: center; gap: var(--xs); padding: var(--s) var(--m);
+  border: 0; background: none; color: var(--black-600); font: 500 12px var(--fuente-cuerpo, inherit); cursor: pointer;
+}
+.tab-herramientas:hover, .tab-herramientas.abierto { color: var(--primary-500); }
+.tab-herramientas .flecha { transition: transform .15s; }
+.tab-herramientas.abierto .flecha { transform: rotate(180deg); }
+.tabs.herramientas { margin-top: calc(-1 * var(--m)); background: var(--black-200); border-radius: 0 0 8px 8px; padding: 0 var(--s); }
+.tabs.herramientas .tab { font-size: 12px; }
+/* Franja de resumen en Por Aprobar. */
+.franja-resumen { display: flex; flex-wrap: wrap; gap: var(--s); margin: 0 0 var(--m); }
+.franja-resumen .dato {
+  display: flex; align-items: baseline; gap: var(--xs); padding: var(--s) var(--m);
+  border: 1px solid var(--black-300); border-radius: 10px; background: var(--black-100); color: var(--black-600);
+  text-decoration: none; font-size: 13px;
+}
+.franja-resumen .dato strong { font-size: 20px; color: var(--black-700); }
+.franja-resumen a.dato:hover { border-color: var(--primary-500); }
 .tab:focus-visible { outline: 2px solid var(--aqua-500); outline-offset: 2px; }
 
 .titulo-panel { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--m); margin-bottom: var(--l); }
@@ -476,3 +497,41 @@ details summary { cursor: pointer; color: var(--primary-500); font-weight: 500; 
   .puntaje { text-align: left; }
   .ancho-40, .ancho-60 { width: 100%; }
 }
+
+/* Panel lateral "¿A Quién Busca?" (IA opcional en Buscar). */
+.lateral-fondo { position: fixed; inset: 0; background: rgba(0, 0, 0, .25); z-index: 40; }
+.lateral {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); overflow-y: auto; z-index: 41;
+  background: var(--black-100, #fff); padding: var(--l, 24px); box-shadow: -8px 0 24px rgba(0, 0, 0, .15);
+}
+.lateral .tarjeta-cabeza { align-items: center; }
+.lateral .cerrar-lateral { margin-left: auto; }
+.lateral .grupo-botones.apiladas { flex-direction: column; align-items: stretch; width: 100%; }
+.lateral .oculto, .lateral.oculto, .lateral-fondo.oculto { display: none; }
+
+/* Sectores en Buscar: lista con scroll para que no ocupe toda la pantalla. */
+.opciones.sectores { max-height: 180px; overflow-y: auto; margin-top: var(--s); padding: 2px; }
+.opciones.sectores .oculto { display: none; }
+
+/* Detalle de una búsqueda: panel más ancho y nombres de empresa completos (en varias líneas si hace falta). */
+.drawer.ancho { width: min(900px, 100vw); }
+.tabla-personas td { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; vertical-align: middle; }
+.tabla-personas td .grupo-botones { flex-wrap: nowrap; }
+
+/* Detalle de una búsqueda: resumen en chips, conteos y buscador. */
+.resumen-busqueda { border: 1px solid var(--black-300); border-radius: var(--radio-l); background: var(--black-100); padding: var(--m); display: grid; gap: var(--s); }
+.resumen-titulo { font-size: 16px; font-weight: 700; color: var(--black-700); }
+.resumen-fila { display: flex; gap: var(--m); align-items: flex-start; }
+.resumen-etiqueta { display: inline-flex; align-items: center; gap: var(--xs); min-width: 110px; font-size: 12px; font-weight: 700; color: var(--black-600); padding-top: 4px; }
+.resumen-etiqueta .icono { font-size: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--xs); }
+.chip { padding: 2px 10px; border-radius: 999px; background: var(--primary-100, #ece8f8); color: var(--primary-500); font-size: 12px; font-weight: 600; }
+.conteos-resumen { display: flex; flex-wrap: wrap; gap: var(--s); margin: var(--m) 0 var(--s); }
+.dato-resumen { display: flex; align-items: baseline; gap: var(--xs); padding: var(--xs) var(--m); border: 1px solid var(--black-300); border-radius: 10px; font-size: 12px; color: var(--black-600); }
+.dato-resumen strong { font-size: 18px; color: var(--black-700); }
+.dato-resumen.info { border-color: var(--primary-500); }
+.dato-resumen.info strong { color: var(--primary-500); }
+.barra-buscador { display: flex; align-items: center; gap: var(--s); margin: var(--s) 0 var(--m); }
+.barra-buscador .icono { color: var(--black-500, #888); }
+.buscador-personas { flex: 1; min-width: 0; }
+.tabla-personas mark { background: #ffe58f; color: inherit; padding: 0 1px; border-radius: 2px; }

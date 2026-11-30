@@ -56,7 +56,7 @@ En el mini front se ven en la pestaña **Cola de Envío**.
 
 ## Pendiente
 
-- Conector del buzón real (Graph o Gmail) cuando TI lo defina (1.11). El envío, los reintentos, la revisión de la lista
+- Conector de Microsoft Graph para el buzón de Microsoft 365 (decidido el 2026-11-25; credenciales con la 1.11). El envío, los reintentos, la revisión de la lista
   de bloqueo y el enlace de baja ya están (5.2, [envio-de-correos.md](envio-de-correos.md)).
 - Confirmar con jurídica si la ventana de los sábados (8:00 a 15:00) y la exclusión de festivos coinciden con su
   lectura de la Ley 2300 (1.10).

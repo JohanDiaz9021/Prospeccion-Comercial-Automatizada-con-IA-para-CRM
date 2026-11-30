@@ -32,6 +32,12 @@ public interface ProspectSearchService {
     /** Qué pasó con cada persona nueva de la ejecución. */
     List<SearchResultResponseDTO> runResults(Integer id);
 
+    /** El PM desbloquea a una persona PENDIENTE (gasta créditos): correo, contacto y borrador en Por Aprobar. */
+    co.com.gtc.prospeccion.search.service.impl.SearchPipeline.UnlockResult unlock(Integer seenId);
+
+    /** El PM descarta a una persona PENDIENTE (no gasta créditos). */
+    void discard(Integer seenId);
+
     /**
      * Activa o pausa la campaña (solo una búsqueda lanzada por una persona puede ser campaña).
      *

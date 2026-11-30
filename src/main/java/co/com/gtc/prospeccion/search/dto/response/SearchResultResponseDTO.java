@@ -7,6 +7,6 @@ package co.com.gtc.prospeccion.search.dto.response;
  * @param result           CREADO, DESCARTADO_IA, SIN_CORREO o EXCLUIDO
  * @param pmLeafletContactId contacto creado (solo CREADO)
  */
-public record SearchResultResponseDTO(String result, Integer score, Integer pmLeafletContactId, String firstName,
-        String title, String organizationName) {
+public record SearchResultResponseDTO(Integer id, String result, Integer score, Integer pmLeafletContactId,
+        String firstName, String lastName, String title, String organizationName, Boolean hasEmail) {
 }

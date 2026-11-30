@@ -1,6 +1,7 @@
 package co.com.gtc.prospeccion.search.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -29,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import co.com.gtc.prospeccion.common.exception.ConflictException;
 import co.com.gtc.prospeccion.common.constants.MasterTableCodes.SearchRunStatus;
 import co.com.gtc.prospeccion.common.util.DateTableResolver;
 import co.com.gtc.prospeccion.config.PropertiesConfig.ProspeccionProperties;
@@ -114,6 +116,8 @@ class SearchPipelineTest {
         when(users.getReferenceById(USER)).thenReturn(new UserET());
         when(dates.today()).thenReturn(new DateTableET());
         when(tx.execute(any())).thenAnswer(i -> ((TransactionCallback<?>) i.getArgument(0)).doInTransaction(null));
+        // Estas pruebas cubren el modo automático; el desbloqueo por el PM tiene las suyas.
+        properties.getSearch().setManualUnlock(false);
         pipeline = new SearchPipeline(dao, configs, masters, users, dates, apollo, qualification, emails, exclusions,
                 creation, drafts, tx, new ObjectMapper(), properties, Runnable::run);
     }
@@ -151,7 +155,108 @@ class SearchPipelineTest {
     }
 
     @Test
+    void conDesbloqueoManualLaBusquedaSoloDejaPendientesYNoGastaCreditos() {
+        properties.getSearch().setManualUnlock(true);
+        apolloReturns(List.of(person("p1"), person("p2")), 30);
+
+        SearchPipeline.Summary summary = pipeline.execute(7, USER);
+
+        assertThat(seenResults()).containsExactly(
+                Map.entry("p1", ApolloSeenET.RESULT_PENDING),
+                Map.entry("p2", ApolloSeenET.RESULT_PENDING));
+        assertThat(seen.get(0).getCandidateJson()).contains("Nombre p1", "Gerente de TI");
+        assertThat(summary).isEqualTo(new SearchPipeline.Summary(30, 2, 0, 0, 0, null));
+        verify(emails, never()).discover(anyString(), any());
+        verify(qualification, never()).qualify(any(), any());
+        verify(creation, never()).createProspect(any(), any(), any(), any(), any());
+    }
+
+    private ApolloSeenET pending(int id, String providerId) {
+        ApolloSeenET row = new ApolloSeenET();
+        row.setId(id);
+        row.setProviderId(providerId);
+        row.setResult(ApolloSeenET.RESULT_PENDING);
+        row.setSearchRunId(7);
+        row.setCandidateJson("{\"id\":\"" + providerId + "\"}");
+        when(dao.findSeenById(id)).thenReturn(Optional.of(row));
+        when(dao.findById(7)).thenReturn(Optional.of(run));
+        return row;
+    }
+
+    @Test
+    void alDesbloquearConsigueElCorreoCreaElContactoYElBorrador() {
+        ApolloSeenET row = pending(50, "p9");
+        when(dao.changeSeenResult(50, ApolloSeenET.RESULT_PENDING, ApolloSeenET.RESULT_UNLOCKING)).thenReturn(true);
+        when(emails.discover(eq("p9"), any())).thenReturn(found("luis@nueva.example", "nueva.example"));
+        when(exclusions.exclusionReason(eq("luis@nueva.example"), any(), any())).thenReturn(Optional.empty());
+        when(creation.createProspect(any(), any(), eq(7), any(), eq(USER))).thenReturn(101);
+
+        SearchPipeline.UnlockResult result = pipeline.unlock(50, USER);
+
+        assertThat(result.result()).isEqualTo(ApolloSeenET.RESULT_CREATED);
+        assertThat(result.pmLeafletContactId()).isEqualTo(101);
+        assertThat(result.drafted()).isTrue();
+        assertThat(row.getResult()).isEqualTo(ApolloSeenET.RESULT_CREATED);
+        assertThat(row.getCandidateJson()).isNull();
+        verify(emails).discover("p9", CreditContext.forSearchRun(7, USER));
+        verify(drafts).generate(101, USER);
+    }
+
+    @Test
+    void siSeAcabanLosCreditosAlDesbloquearLaPersonaSiguePendiente() {
+        pending(51, "p8");
+        when(dao.changeSeenResult(51, ApolloSeenET.RESULT_PENDING, ApolloSeenET.RESULT_UNLOCKING)).thenReturn(true);
+        when(emails.discover(eq("p8"), any())).thenThrow(new CreditLimitExceededException("APOLLO",
+                CreditLimitExceededException.Scope.MONTHLY, java.math.BigDecimal.TEN, java.math.BigDecimal.TEN));
+
+        assertThatThrownBy(() -> pipeline.unlock(51, USER)).isInstanceOf(ConflictException.class)
+                .hasMessageContaining("sigue pendiente");
+        verify(dao).changeSeenResult(51, ApolloSeenET.RESULT_UNLOCKING, ApolloSeenET.RESULT_PENDING);
+    }
+
+    @Test
+    void unDobleClicNoDesbloqueaDosVeces() {
+        pending(52, "p7");
+        when(dao.changeSeenResult(52, ApolloSeenET.RESULT_PENDING, ApolloSeenET.RESULT_UNLOCKING)).thenReturn(false);
+
+        assertThatThrownBy(() -> pipeline.unlock(52, USER)).isInstanceOf(ConflictException.class);
+        verify(emails, never()).discover(anyString(), any());
+    }
+
+    @Test
+    void descartarNoGastaCreditos() {
+        pending(53, "p6");
+        when(dao.changeSeenResult(53, ApolloSeenET.RESULT_PENDING, ApolloSeenET.RESULT_DISCARDED_PM)).thenReturn(true);
+
+        pipeline.discard(53);
+
+        verify(dao).changeSeenResult(53, ApolloSeenET.RESULT_PENDING, ApolloSeenET.RESULT_DISCARDED_PM);
+        verify(emails, never()).discover(anyString(), any());
+    }
+
+    @Test
+    void sinPuntajeTodaPersonaNuevaPasaSinLlamarALaIaYLasExclusionesSiguen() {
+        apolloReturns(List.of(person("p1"), person("p2")), 2);
+        when(emails.discover(eq("p1"), any())).thenReturn(found("ana@competidor.com", "competidor.com"));
+        when(emails.discover(eq("p2"), any())).thenReturn(found("luis@nueva.example", "nueva.example"));
+        when(exclusions.exclusionReason(eq("ana@competidor.com"), any(), any()))
+                .thenReturn(Optional.of(Reason.EXISTING_COMPANY));
+        when(exclusions.exclusionReason(eq("luis@nueva.example"), any(), any())).thenReturn(Optional.empty());
+        when(creation.createProspect(any(), any(), eq(7), any(), eq(USER))).thenReturn(101);
+
+        SearchPipeline.Summary summary = pipeline.execute(7, USER);
+
+        verify(qualification, never()).qualify(any(), any());
+        assertThat(seenResults()).containsExactly(
+                Map.entry("p1", ApolloSeenET.RESULT_EXCLUDED),
+                Map.entry("p2", ApolloSeenET.RESULT_CREATED));
+        assertThat(seen.get(1).getScore()).isNull();
+        assertThat(summary).isEqualTo(new SearchPipeline.Summary(2, 2, 2, 1, 1, null));
+    }
+
+    @Test
     void cadaPersonaNuevaTerminaComoContactoDescartadaSinCorreoOExcluida() {
+        properties.getSearch().setQualificationEnabled(true);
         apolloReturns(List.of(person("p1"), person("p2"), person("p3"), person("p4"), person("p5"), person("p6")), 40);
         when(qualification.qualify(any(), any())).thenReturn(List.of(
                 GeminiQualificationResult.builder().error("BLOCKED").build(),

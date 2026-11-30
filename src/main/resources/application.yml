@@ -79,6 +79,9 @@ prospeccion:
     provider: ${MAILBOX_PROVIDER:none}
     # 5.4: cada lectura repasa lo que llegó en estas horas; cada mensaje se procesa una sola vez.
     lookback-hours: ${MAILBOX_LOOKBACK_HOURS:48}
+    # 5.4: con SMTP a Microsoft 365 (OAuth), lee respuestas, rebotes y quejas con Microsoft Graph. Necesita Mail.Read.
+    read-via-graph: ${MAILBOX_READ_VIA_GRAPH:false}
+    graph-base-url: ${MAILBOX_GRAPH_BASE_URL:https://graph.microsoft.com/v1.0}
     # 5.2: buzón que envía (su dominio va en el Message-ID) y nombre que ve el destinatario.
     from-address: ${MAILBOX_FROM_ADDRESS:}
     from-name: ${MAILBOX_FROM_NAME:Equipo Comercial GTC}
@@ -94,7 +97,19 @@ prospeccion:
       starttls: ${SMTP_STARTTLS:false}
       # Por seguridad solo se acepta un servidor local (Mailpit). Otro servidor exige true a propósito.
       allow-remote-host: ${SMTP_ALLOW_REMOTE_HOST:false}
+      # Con un servidor real: correos de prueba separados por coma, o * para todos (piloto). Obligatorio.
+      allowed-recipients: ${SMTP_ALLOWED_RECIPIENTS:}
+      # OAuth 2.0 (XOAUTH2) con una aplicación de Entra: no depende de la contraseña del buzón. El secreto, solo en .env/SSM.
+      oauth-tenant-id: ${SMTP_OAUTH_TENANT_ID:}
+      oauth-client-id: ${SMTP_OAUTH_CLIENT_ID:}
+      oauth-client-secret: ${SMTP_OAUTH_CLIENT_SECRET:}
       mailpit-api-url: ${MAILPIT_API_URL:}
+  # 1.12: calentamiento del buzón. El límite diario sube por escalones durante los primeros días de envío (lunes a
+  # sábado sin festivos) y nunca pasa de DAILY_SEND_LIMIT. Se enciende con la fecha del primer envío a prospectos.
+  warmup:
+    enabled: ${WARMUP_ENABLED:false}
+    start-date: ${WARMUP_START_DATE:}
+    steps: ${WARMUP_STEPS:5,5,8,8,10,10,12,15,15,20,20,25,30,40,50}
   # 5.6: quien responde pasa al vendedor (quien aprobó el correo) con una tarea en el CRM sobre su prospecto.
   # CODE de los catálogos del CRM: 246 tipo (obligatorio), 247 prioridad y 248 periodicidad (vacío = no se envía).
   handoff:
@@ -135,8 +150,12 @@ prospeccion:
     min-finder-score: ${EMAIL_MIN_FINDER_SCORE:80}
   # Búsqueda y campañas (3.2): personas nuevas por ejecución (techo del gasto de créditos) y páginas de Apollo.
   search:
-    max-new-per-run: ${SEARCH_MAX_NEW_PER_RUN:25}
+    max-new-per-run: ${SEARCH_MAX_NEW_PER_RUN:100}
     max-pages: ${SEARCH_MAX_PAGES:5}
+    # Puntaje con IA: apagado; todas las personas nuevas (menos las excluidas) pasan a redacción.
+    qualification-enabled: ${QUALIFICATION_ENABLED:false}
+    # El PM elige a quién desbloquear (gasta créditos solo en esas personas). false = todas automáticas.
+    manual-unlock: ${SEARCH_MANUAL_UNLOCK:true}
   unsubscribe:
     base-url: ${UNSUBSCRIBE_BASE_URL}
     token-secret-ssm-parameter: ${UNSUBSCRIBE_TOKEN_SECRET_SSM_PARAMETER}
@@ -159,6 +178,13 @@ prospeccion:
     maintenance:
       enabled: ${PROSPECCION_JOBS_ENABLED:false}
       cron: "0 30 2 * * *"
+    # Resumen de la semana pasada por correo, los lunes a las 7:00.
+    weekly-summary:
+      enabled: ${PROSPECCION_JOBS_ENABLED:false}
+      cron: ${WEEKLY_SUMMARY_CRON:0 0 7 * * MON}
+  weekly-summary:
+    # Correos separados por coma: a quién le llega el resumen semanal.
+    recipients: ${WEEKLY_SUMMARY_TO:}
   local-tenant:
     enabled: false
   security:
@@ -180,7 +206,7 @@ integrations:
     api-key-ssm-parameter: ${APOLLO_API_KEY_SSM_PARAMETER}
     # Solo desarrollo local; en qa/prod se deja vacía y la llave sale de SSM.
     api-key: ${APOLLO_API_KEY:}
-    max-retries: ${APOLLO_MAX_RETRIES:3}
+    max-retries: ${APOLLO_MAX_RETRIES:6}
     connect-timeout: 5s
     read-timeout: 30s
   hunter:
@@ -194,7 +220,8 @@ integrations:
     api-key-ssm-parameter: ${GEMINI_API_KEY_SSM_PARAMETER}
     # Solo desarrollo local; en qa/prod se deja vacía y la llave sale de SSM.
     api-key: ${GEMINI_API_KEY:}
-    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    # gemini-2.5-flash agotó la cuota gratuita y Google retira los modelos 2.x; 3.5-flash responde en ~1 s.
+    model: ${GEMINI_MODEL:gemini-3.5-flash}
     max-retries: ${GEMINI_MAX_RETRIES:3}
     # Contactos por llamada al calificar (3.5). Con 10, una búsqueda de 100 personas son 10 llamadas.
     qualification-batch-size: ${GEMINI_QUALIFICATION_BATCH_SIZE:10}

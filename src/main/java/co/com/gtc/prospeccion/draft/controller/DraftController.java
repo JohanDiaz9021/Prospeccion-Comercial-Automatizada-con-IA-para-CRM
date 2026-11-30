@@ -73,9 +73,14 @@ public class DraftController {
     @PreAuthorize(ProspeccionOperations.CAN_APPROVE)
     @PostMapping("/contacts/{pmLeafletContactId}/generate")
     @Operation(summary = "Redacta con Gemini una versión nueva del borrador del contacto (queda pendiente de revisión)")
-    public ResponseEntity<GeneralReponse> generate(@PathVariable Integer pmLeafletContactId) {
+    public ResponseEntity<GeneralReponse> generate(@PathVariable Integer pmLeafletContactId,
+            @Valid @RequestBody(required = false) GenerateRequest request) {
         return ResponseEntity.ok(GeneralReponse.ok(MessageKeys.SUCCESS,
-                draftService.generate(pmLeafletContactId, null)));
+                draftService.generate(pmLeafletContactId, null, request == null ? null : request.instructions())));
+    }
+
+    /** Indicaciones opcionales del PM para la nueva versión (otro producto, algo más que ofrecer, tono...). */
+    public record GenerateRequest(@jakarta.validation.constraints.Size(max = 1000) String instructions) {
     }
 
     @PreAuthorize(ProspeccionOperations.CAN_CONFIGURE)

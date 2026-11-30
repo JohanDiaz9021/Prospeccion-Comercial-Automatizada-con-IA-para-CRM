@@ -7,6 +7,7 @@ import java.time.LocalTime;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Primary;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -26,7 +27,7 @@ import co.com.gtc.prospeccion.crm.repository.DateTableRepository;
 import co.com.gtc.prospeccion.crm.repository.MasterTableRepository;
 
 /**
- * <b>Solo perfil local.</b> Crea el prospecto directo en las tablas pm_* de la base LOCAL (Docker), en lugar de
+ * <b>Solo perfil local con base en localhost</b> (con la base de desarrollo se usa msa-cotizaciones por Feign). Crea el prospecto directo en las tablas pm_* de la base LOCAL (Docker), en lugar de
  * llamar a msa-cotizaciones, que en desarrollo apunta a la base compartida. Así la búsqueda (3.2) se prueba de punta a
  * punta sin tocar datos de nadie. Escribe lo mismo que register-complete-prospect: pm_leaflet, pm_leafletcontact y
  * pm_leafletcontactmedium (sin listas de contactos). Para la 5.6 crea la tarea como task/create-by-user-id: pm_task
@@ -35,6 +36,7 @@ import co.com.gtc.prospeccion.crm.repository.MasterTableRepository;
  * Se niega a escribir si la base del tenant local no está en localhost.
  */
 @Profile("local")
+@ConditionalOnExpression("'${prospeccion.local-tenant.url:}'.contains('//localhost:') or '${prospeccion.local-tenant.url:}'.contains('//127.0.0.1:') or '${PROSPECCION_CRM_DIRECT_WRITE:false}' == 'true'")
 @Primary
 @Component
 public class LocalCrmProspectAdapter implements CrmProspectPort {
@@ -44,10 +46,14 @@ public class LocalCrmProspectAdapter implements CrmProspectPort {
     private final DateTableRepository dateTableRepository;
     private final MasterTableRepository masterTableRepository;
     private final String localUrl;
+    /** Solo para pruebas con la base de desarrollo: msa-cotizaciones falla ahí (sy_datetable.DATECHAR en yyyyMMdd y él busca ddMMyyyy). */
+    private final boolean directWrite;
 
     public LocalCrmProspectAdapter(JdbcTemplate jdbc, DateTableResolver dateTableResolver,
             DateTableRepository dateTableRepository, MasterTableRepository masterTableRepository,
-            @Value("${prospeccion.local-tenant.url:}") String localUrl) {
+            @Value("${prospeccion.local-tenant.url:}") String localUrl,
+            @Value("${PROSPECCION_CRM_DIRECT_WRITE:false}") boolean directWrite) {
+        this.directWrite = directWrite;
         this.jdbc = jdbc;
         this.dateTableResolver = dateTableResolver;
         this.dateTableRepository = dateTableRepository;
@@ -61,8 +67,9 @@ public class LocalCrmProspectAdapter implements CrmProspectPort {
         Integer today = dateTableResolver.resolveTodayId();
         var leaflet = request.getLeaflet();
         var contact = request.getContact();
-        int leafletId = insert("INSERT INTO pm_leaflet (FIRSTNAME, MT_STATUSID, INTEREST, CREATEDBY, CREATEDDATE) "
-                + "VALUES (?, ?, ?, ?, ?)", leaflet.getFirstName(), leaflet.getMtStatusId(), leaflet.getInterest(),
+        int leafletId = insert("INSERT INTO pm_leaflet (FIRSTNAME, SURNAME, MIDDLESURNAME, MT_STATUSID, INTEREST, CREATEDBY, CREATEDDATE) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)", leaflet.getFirstName(), leaflet.getSurname(), leaflet.getMiddleSurName(),
+                leaflet.getMtStatusId(), leaflet.getInterest(),
                 userId, today);
         int contactId = insert("INSERT INTO pm_leafletcontact (PM_LEAFLETID, NAME, SURNAME, POSITION, USERFLG, "
                 + "CREATEDBY, CREATEDDATE) VALUES (?, ?, ?, ?, ?, ?, ?)", leafletId, contact.getName(),
@@ -106,7 +113,7 @@ public class LocalCrmProspectAdapter implements CrmProspectPort {
     }
 
     private void requireLocalDatabase() {
-        if (!localUrl.contains("//localhost:") && !localUrl.contains("//127.0.0.1:")) {
+        if (!directWrite && !localUrl.contains("//localhost:") && !localUrl.contains("//127.0.0.1:")) {
             throw new IllegalStateException(
                     "El adaptador local del CRM solo escribe en una base en localhost (prospeccion.local-tenant.url)");
         }

@@ -66,11 +66,36 @@ class SmtpMailboxAdapterTest {
     }
 
     @Test
-    void conPermisoExplicitoAceptaOtroServidor() {
+    void conPermisoExplicitoAceptaOtroServidorPeroExigeLaListaDeDestinatarios() {
         ProspeccionProperties p = properties("smtp.office365.com", 587);
         p.getMailbox().getSmtp().setAllowRemoteHost(true);
 
-        assertThat(new SmtpMailboxAdapter(p, new ObjectMapper()).requiresMailboxKey()).isFalse();
+        assertThatThrownBy(() -> new SmtpMailboxAdapter(p, new ObjectMapper()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("SMTP_ALLOWED_RECIPIENTS");
+
+        p.getMailbox().getSmtp().setAllowedRecipients("*");
+        SmtpMailboxAdapter todos = new SmtpMailboxAdapter(p, new ObjectMapper());
+        assertThat(todos.requiresMailboxKey()).isFalse();
+        // Microsoft no deja leer el buzón con usuario y contraseña: con un servidor real no se lee nada.
+        assertThat(todos.readInbox(null, LocalDateTime.now())).isEmpty();
+    }
+
+    @Test
+    void conUnServidorRealSoloEnviaALaListaDePrueba() {
+        ProspeccionProperties p = properties("smtp.office365.com", 587);
+        p.getMailbox().getSmtp().setAllowRemoteHost(true);
+        p.getMailbox().getSmtp().setAllowedRecipients(" Prueba@Hotmail.example , otra@x.example");
+        SmtpMailboxAdapter adapter = new SmtpMailboxAdapter(p, new ObjectMapper());
+
+        // Un prospecto que no está en la lista: falla sin intentar conectarse al servidor.
+        assertThatThrownBy(() -> adapter.send(MimeEmailsTest.correo()))
+                .isInstanceOfSatisfying(MailboxSendException.class, e -> {
+                    assertThat(e.isPermanent()).isTrue();
+                    assertThat(e.getMessage()).contains("SMTP_ALLOWED_RECIPIENTS");
+                });
+        assertThat(SmtpMailboxAdapter.recipients(" Prueba@Hotmail.example , otra@x.example"))
+                .containsExactlyInAnyOrder("prueba@hotmail.example", "otra@x.example");
+        assertThat(SmtpMailboxAdapter.recipients("*")).isNull();
     }
 
     @Test
@@ -142,6 +167,72 @@ class SmtpMailboxAdapterTest {
     }
 
     @Test
+    void conOauthPideElTokenUnaVezYAutenticaConXoauth2() throws Exception {
+        smtp = new FakeSmtp();
+        java.util.concurrent.atomic.AtomicInteger pedidos = new java.util.concurrent.atomic.AtomicInteger();
+        List<String> formularios = new CopyOnWriteArrayList<>();
+        mailpit = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        mailpit.createContext("/token", ex -> {
+            pedidos.incrementAndGet();
+            formularios.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            responder(ex, "{\"token_type\":\"Bearer\",\"expires_in\":3599,\"access_token\":\"tok-123\"}");
+        });
+        mailpit.start();
+        ProspeccionProperties p = properties("127.0.0.1", smtp.port());
+        p.getMailbox().getSmtp().setUsername("prospeccion@gtc-prueba.local");
+        p.getMailbox().getSmtp().setPassword("contraseña-vencida-que-no-se-usa");
+        p.getMailbox().getSmtp().setOauthClientId("cliente-1");
+        p.getMailbox().getSmtp().setOauthClientSecret("secreto-1");
+        p.getMailbox().getSmtp().setOauthTokenUrl("http://127.0.0.1:" + mailpit.getAddress().getPort() + "/token");
+        SmtpMailboxAdapter adapter = new SmtpMailboxAdapter(p, new ObjectMapper());
+
+        adapter.send(MimeEmailsTest.correo());
+        adapter.send(MimeEmailsTest.correo());
+
+        assertThat(pedidos.get()).isEqualTo(1); // el token se reutiliza mientras no venza
+        assertThat(formularios.get(0)).contains("grant_type=client_credentials").contains("client_id=cliente-1")
+                .contains("scope=https%3A%2F%2Foutlook.office365.com%2F.default");
+        assertThat(smtp.auths).hasSize(2)
+                .allMatch(a -> a.equals("user=prospeccion@gtc-prueba.local\u0001auth=Bearer tok-123\u0001\u0001"));
+        assertThat(smtp.messages).hasSize(2);
+    }
+
+    @Test
+    void siMicrosoftNoEntregaElTokenDiceElCodigo() throws Exception {
+        mailpit = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        mailpit.createContext("/token", ex -> {
+            byte[] body = ("{\"error\":\"invalid_client\",\"error_description\":\"AADSTS7000222: The provided client "
+                    + "secret keys are expired.\\r\\nTrace ID: x\"}").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(401, body.length);
+            try (OutputStream out = ex.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        mailpit.start();
+        ProspeccionProperties p = properties("localhost", 1025);
+        p.getMailbox().getSmtp().setUsername("prospeccion@gtc-prueba.local");
+        p.getMailbox().getSmtp().setOauthClientId("cliente-1");
+        p.getMailbox().getSmtp().setOauthClientSecret("secreto-vencido");
+        p.getMailbox().getSmtp().setOauthTokenUrl("http://127.0.0.1:" + mailpit.getAddress().getPort() + "/token");
+        SmtpMailboxAdapter adapter = new SmtpMailboxAdapter(p, new ObjectMapper());
+
+        assertThatThrownBy(() -> adapter.send(MimeEmailsTest.correo()))
+                .isInstanceOf(MailboxSendException.class)
+                .hasMessageContaining("AADSTS7000222")
+                .hasMessageNotContaining("secreto-vencido");
+    }
+
+    @Test
+    void oauthSinSecretoNiInquilinoNoArranca() {
+        ProspeccionProperties p = properties("localhost", 1025);
+        p.getMailbox().getSmtp().setUsername("prospeccion@gtc-prueba.local");
+        p.getMailbox().getSmtp().setOauthClientId("cliente-1");
+
+        assertThatThrownBy(() -> new SmtpMailboxAdapter(p, new ObjectMapper()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("SMTP_OAUTH_CLIENT_SECRET");
+    }
+
+    @Test
     void sinApiDeMailpitNoHayBuzonQueLeer() {
         assertThat(new SmtpMailboxAdapter(properties("localhost", 1025), new ObjectMapper())
                 .readInbox(null, LocalDateTime.now())).isEmpty();
@@ -158,6 +249,8 @@ class SmtpMailboxAdapterTest {
     /** Servidor SMTP mínimo: acepta todo menos los destinatarios que empiezan por "rechazado". */
     static final class FakeSmtp implements AutoCloseable {
         final List<String> recipients = new CopyOnWriteArrayList<>();
+        /** Lo que llegó en AUTH XOAUTH2, ya decodificado. */
+        final List<String> auths = new CopyOnWriteArrayList<>();
         final List<String> messages = new CopyOnWriteArrayList<>();
         private final ServerSocket server;
         private final Thread thread;
@@ -183,6 +276,18 @@ class SmtpMailboxAdapterTest {
                     String line;
                     while ((line = in.readLine()) != null) {
                         String upper = line.toUpperCase();
+                        if (upper.startsWith("EHLO")) {
+                            out.print("250-fake\r\n250-AUTH XOAUTH2 LOGIN PLAIN\r\n250 OK\r\n");
+                            out.flush();
+                            continue;
+                        }
+                        if (upper.startsWith("AUTH XOAUTH2 ")) {
+                            auths.add(new String(java.util.Base64.getDecoder().decode(line.substring(13).strip()),
+                                    StandardCharsets.UTF_8));
+                            out.print("235 2.7.0 Authentication successful\r\n");
+                            out.flush();
+                            continue;
+                        }
                         if (upper.startsWith("RCPT TO:")) {
                             String address = line.substring(line.indexOf('<') + 1, line.indexOf('>'));
                             if (address.startsWith("rechazado")) {

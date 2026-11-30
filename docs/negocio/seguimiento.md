@@ -1,9 +1,10 @@
 # Seguimiento de los correos enviados (tarea 5.4)
 
 - **Estado:** reconocer y procesar lo que llega al buzón está listo y probado en local, también con mensajes MIME de
-  verdad que viajan por Mailpit (5.2). Falta el conector del buzón real (Microsoft Graph o Gmail API) cuando TI defina
-  el proveedor: solo debe entregar cada mensaje en MIME, que el sistema ya sabe leer (`MimeEmails.parse`).
-- **Última actualización:** 2026-11-25
+  verdad que viajan por Mailpit (5.2). La lectura del buzón real de Microsoft 365 con Microsoft Graph está construida y
+  probada con un servidor que imita a Graph; falta probarla con el buzón real, que depende del permiso `Mail.Read` de
+  la aplicación de Entra (ver [prerrequisitos-ti.md](../operacion/prerrequisitos-ti.md), sección 7).
+- **Última actualización:** 2026-11-26
 
 Cada 15 minutos el sistema lee el buzón de prospección y reconoce qué llegó, sin que nadie intervenga.
 
@@ -71,7 +72,8 @@ bajas; píxel apagado devolviendo la imagen sin registrar nada.
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
-| `MAILBOX_PROVIDER` | `none` | `smtp` (Mailpit, solo pruebas); `graph` o `gmail` cuando TI lo defina (1.11) |
+| `MAILBOX_PROVIDER` | `none` | `smtp` (Mailpit, solo pruebas) o `graph` (Microsoft 365, credenciales con la 1.11) |
+| `MAILBOX_READ_VIA_GRAPH` | `false` | Con SMTP a Microsoft 365 (OAuth), lee respuestas, rebotes y quejas con Graph (necesita `Mail.Read`) |
 | `MAILBOX_LOOKBACK_HOURS` | 48 | Horas que repasa cada lectura |
 | `TRACKING_SOFT_BOUNCE_LIMIT` | 3 | Rebotes temporales antes de bloquear la dirección |
 | `OPEN_PIXEL_ENABLED` | `false` | Píxel de apertura |
@@ -80,8 +82,9 @@ bajas; píxel apagado devolviendo la imagen sin registrar nada.
 
 ## Pendiente
 
-- Conector del buzón real (Graph o Gmail), cuando TI defina el proveedor: traer cada mensaje en MIME. Leer los
-  encabezados y las partes del rebote o la queja ya lo hace `MimeEmails.parse` (5.2).
+- Probar la lectura con el buzón real: enviar a una dirección de prueba, responder desde ahí y enviar a una dirección
+  que no existe para ver el rebote. Lo único que falta es el permiso `Mail.Read` en Entra, limitado al buzón de
+  prospección.
 - Notificaciones del buzón en tiempo real: hoy se lee cada 15 minutos, que es suficiente; se pueden agregar después
   (necesitan una URL pública).
 - Jurídica (1.10): decidir si se usa el píxel.

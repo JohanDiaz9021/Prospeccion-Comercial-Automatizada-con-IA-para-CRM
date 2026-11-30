@@ -127,9 +127,12 @@ class DraftServiceImplTest {
         when(currentUser.getCurrentUser()).thenReturn(usuarioPeticion);
         when(draftDAO.findLatestByContact(CONTACTO)).thenReturn(Optional.empty());
         when(draftDAO.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        // generate responde con support.describe (trae el nombre y el correo del contacto): aquí basta el mapper.
+        DraftSupport support = mock(DraftSupport.class);
+        when(support.describe(any(DraftET.class))).thenAnswer(i -> new DraftMapperImpl().toResponse(i.getArgument(0)));
         service = new DraftServiceImpl(draftDAO, new DraftMapperImpl(), configRepository, evidenceRepository,
                 masterTable, dateTable, currentUser, userRepository, gemini, new ObjectMapper(),
-                mock(DraftSupport.class), suppression);
+                support, suppression);
     }
 
     private DraftET guardado() {
@@ -326,5 +329,27 @@ class DraftServiceImplTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getMessageKey()).isEqualTo("lblContactSuppressed"));
         verify(gemini, never()).draftEmail(any(), any(), any());
+    }
+
+    @Test
+    void lasIndicacionesDelPmLleganAGeminiAparteDelMensajeBase() {
+        when(gemini.draftEmail(anyString(), anyString(), any(), anyString())).thenReturn(borrador("Asunto", BUEN_HTML));
+
+        service.generate(CONTACTO, null, " Agrega que ofrecemos sistema de costos ");
+
+        // El mensaje base va intacto (su firma sigue siendo la última línea) y las indicaciones van en su campo.
+        verify(gemini).draftEmail(eq(config.getBaseMessage()), eq(PERFIL), any(),
+                eq(" Agrega que ofrecemos sistema de costos "));
+        verify(gemini, never()).draftEmail(anyString(), anyString(), any());
+        assertThat(guardado().getVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void sinIndicacionesRedactaSoloConElMensajeBase() {
+        when(gemini.draftEmail(anyString(), anyString(), any())).thenReturn(borrador("Asunto", BUEN_HTML));
+
+        service.generate(CONTACTO, null, "   ");
+
+        verify(gemini).draftEmail(eq(config.getBaseMessage()), eq(PERFIL), any());
     }
 }

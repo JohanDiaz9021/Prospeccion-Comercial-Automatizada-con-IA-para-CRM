@@ -64,6 +64,15 @@ if ($s.Variables.ContainsKey("SPRING_DATASOURCE_URL")) { Write-Host "   base: $d
 
 # Las variables solo existen en esta terminal; no se escriben en ningún archivo ni se imprimen.
 foreach ($k in $s.Variables.Keys) { Set-Item -Path "env:$k" -Value ([string]$s.Variables[$k]) }
+
+# El .env de este repo es el de todos: cada servicio del CRM lo lee completo con spring.config.import (los repos del
+# CRM no cambian). Lo que este script fija arriba como variable de entorno tiene prioridad sobre el .env.
+# SERVER_PORT del .env es el de msa-prospeccion (8099): cada servicio del CRM fija el suyo, el de su dirección de salud.
+if ($Servicio -in @("eureka", "gateway", "security", "params", "cotizaciones")) {
+    $env:SPRING_CONFIG_IMPORT = "optional:file:" + ("$repo\.env" -replace '\\', '/') + "[.properties]"
+    if ($s.Salud -match 'localhost:(\d+)') { $env:SERVER_PORT = $Matches[1] }
+    Write-Host "   lee el .env completo: $repo\.env  (puerto $($env:SERVER_PORT))" -ForegroundColor DarkGray
+}
 Set-Location $s.Carpeta
 $comando = Get-Comando $s
 Write-Host "   $comando  (en $($s.Carpeta))" -ForegroundColor DarkGray

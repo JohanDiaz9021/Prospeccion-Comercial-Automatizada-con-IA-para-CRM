@@ -40,6 +40,16 @@ public final class SendSlotPlanner {
      */
     public static ZonedDateTime next(Ley2300Calendar calendar, ZonedDateTime from, ZonedDateTime lastScheduled,
             Limits limits, ToIntFunction<LocalDate> scheduledOn) {
+        return next(calendar, from, lastScheduled, limits, scheduledOn, date -> limits.dailyLimit());
+    }
+
+    /**
+     * Igual, pero con un límite diario distinto por fecha (calentamiento del buzón, 1.12).
+     *
+     * @param limitOn límite de cada fecha; 0 o menos = sin límite al programar
+     */
+    public static ZonedDateTime next(Ley2300Calendar calendar, ZonedDateTime from, ZonedDateTime lastScheduled,
+            Limits limits, ToIntFunction<LocalDate> scheduledOn, ToIntFunction<LocalDate> limitOn) {
         ZonedDateTime candidate = from;
         if (lastScheduled != null) {
             ZonedDateTime spaced = lastScheduled.plusSeconds(Math.max(0, limits.spacingSeconds()));
@@ -50,7 +60,8 @@ public final class SendSlotPlanner {
         for (int i = 0; i < MAX_ITERATIONS; i++) {
             candidate = calendar.nextAllowed(candidate);
             LocalDate date = candidate.toLocalDate();
-            if (limits.dailyLimit() <= 0 || scheduledOn.applyAsInt(date) < limits.dailyLimit()) {
+            int limit = limitOn.applyAsInt(date);
+            if (limit <= 0 || scheduledOn.applyAsInt(date) < limit) {
                 return candidate;
             }
             candidate = date.plusDays(1).atStartOfDay(calendar.zone());
@@ -61,12 +72,18 @@ public final class SendSlotPlanner {
     /** Los próximos {@code count} turnos si se encolaran {@code count} correos uno tras otro desde {@code from}. */
     public static List<ZonedDateTime> plan(Ley2300Calendar calendar, ZonedDateTime from, ZonedDateTime lastScheduled,
             Limits limits, ToIntFunction<LocalDate> scheduledOn, int count) {
+        return plan(calendar, from, lastScheduled, limits, scheduledOn, date -> limits.dailyLimit(), count);
+    }
+
+    /** Igual, con un límite distinto por fecha (calentamiento del buzón, 1.12). */
+    public static List<ZonedDateTime> plan(Ley2300Calendar calendar, ZonedDateTime from, ZonedDateTime lastScheduled,
+            Limits limits, ToIntFunction<LocalDate> scheduledOn, ToIntFunction<LocalDate> limitOn, int count) {
         Map<LocalDate, Integer> extra = new HashMap<>();
         List<ZonedDateTime> slots = new ArrayList<>(count);
         ZonedDateTime last = lastScheduled;
         for (int i = 0; i < count; i++) {
             ZonedDateTime slot = next(calendar, from, last,
-                    limits, date -> scheduledOn.applyAsInt(date) + extra.getOrDefault(date, 0));
+                    limits, date -> scheduledOn.applyAsInt(date) + extra.getOrDefault(date, 0), limitOn);
             extra.merge(slot.toLocalDate(), 1, Integer::sum);
             slots.add(slot);
             last = slot;

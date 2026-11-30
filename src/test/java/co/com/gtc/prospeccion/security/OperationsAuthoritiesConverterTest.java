@@ -65,6 +65,23 @@ class OperationsAuthoritiesConverterTest {
     }
 
     @Test
+    void unTokenSinRolesSoloRecibeUnRolPorDefectoSiSeConfiguro() {
+        Map<String, List<String>> tabla = Map.of("ADMINISTRADOR", List.of("VER", "EJECUTAR", "APROBAR", "CONFIGURAR"));
+        // El login del CRM (msa-security) emite tokens sin roles: en local se asume ADMINISTRADOR.
+        OperationsAuthoritiesConverter local = new OperationsAuthoritiesConverter(tabla, "ADMINISTRADOR");
+        assertThat(local.convert(token(null)).stream().map(GrantedAuthority::getAuthority).toList())
+                .contains("OP_VER", "OP_EJECUTAR", "OP_APROBAR", "OP_CONFIGURAR");
+        assertThat(local.convert(token(List.of())).stream().map(GrantedAuthority::getAuthority).toList())
+                .contains("OP_VER");
+        // Si el token sí trae roles, manda el token y no el rol por defecto.
+        assertThat(local.convert(token(List.of("CONTADOR"))).stream().map(GrantedAuthority::getAuthority).toList())
+                .containsExactly("ROLE_CONTADOR");
+        // En QA y producción no se define: sin roles no hay permisos.
+        assertThat(new OperationsAuthoritiesConverter(tabla, "").convert(token(null))).isEmpty();
+        assertThat(new OperationsAuthoritiesConverter(tabla).convert(token(null))).isEmpty();
+    }
+
+    @Test
     void unaOperacionMalEscritaDetieneElArranque() {
         assertThatThrownBy(() -> new OperationsAuthoritiesConverter(Map.of("COMERCIAL", List.of("APROVAR"))))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("APROVAR");

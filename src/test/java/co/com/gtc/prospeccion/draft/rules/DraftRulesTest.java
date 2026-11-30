@@ -50,13 +50,12 @@ class DraftRulesTest {
     }
 
     @Test
-    void elAsuntoDelMensajeBaseConUnaEmpresaDe17LetrasPasaDe60() throws IOException {
-        // El asunto aprobado deja 14 caracteres para la empresa: con nombres más largos, quien revisa ve el aviso.
+    void unAsuntoDeMasDe60CaracteresYaNoEsAviso() throws IOException {
+        // El asunto aprobado deja 14 caracteres para la empresa; con nombres más largos pasa de 60 y no pasa nada.
         String asunto = "Clínica Los Andes: menos procesos manuales, sistemas conectados";
 
         assertThat(asunto).hasSize(63);
-        assertThat(DraftRules.check(asunto, EJEMPLO, mensajeBase(), DATOS).warnings())
-                .containsExactly(Issue.SUBJECT_TOO_LONG);
+        assertThat(DraftRules.check(asunto, EJEMPLO, mensajeBase(), DATOS).warnings()).isEmpty();
     }
 
     @Test
@@ -119,7 +118,7 @@ class DraftRulesTest {
 
         assertThat(check.isValid()).isTrue();
         assertThat(check.warnings())
-                .containsExactly(Issue.SUBJECT_TOO_LONG, Issue.EXCLAMATIONS, Issue.EMOJI, Issue.SHOUTING);
+                .containsExactly(Issue.EXCLAMATIONS, Issue.EMOJI, Issue.SHOUTING);
     }
 
     @Test

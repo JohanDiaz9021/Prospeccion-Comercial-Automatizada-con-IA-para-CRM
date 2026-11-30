@@ -1,5 +1,10 @@
 package co.com.gtc.prospeccion.search.controller;
+import java.util.Map;
+import java.util.TreeMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
@@ -31,6 +36,7 @@ import jakarta.validation.constraints.Pattern;
 @Tag(name = "Búsqueda")
 public class SearchController {
 
+    private static final Logger log = LoggerFactory.getLogger(SearchController.class);
     private final SearchInterpretService searchInterpretService;
     private final ProspectSearchService prospectSearchService;
 
@@ -58,10 +64,25 @@ public class SearchController {
         return ResponseEntity.ok(GeneralReponse.ok(MessageKeys.SUCCESS, prospectSearchService.preview(request)));
     }
 
-    @PreAuthorize(ProspeccionOperations.CAN_RUN)
+   /* @PreAuthorize(ProspeccionOperations.CAN_RUN)
     @PostMapping("/run")
     @Operation(summary = "Guarda la búsqueda y la ejecuta en segundo plano (gasta créditos al conseguir correos)")
     public ResponseEntity<GeneralReponse> run(@Valid @RequestBody RunSearchRequestDTO request) {
+        return ResponseEntity.ok(GeneralReponse.ok(MessageKeys.SUCCESS, prospectSearchService.run(request)));
+    }*/
+    @PreAuthorize(ProspeccionOperations.CAN_RUN)
+    @PostMapping("/run")
+    @Operation(summary = "Guarda la búsqueda y la ejecuta en segundo plano (gasta créditos al conseguir correos)")
+    public ResponseEntity<GeneralReponse> run(@Valid @RequestBody RunSearchRequestDTO request,
+            @RequestHeader Map<String, String> headers) {
+        // Solo para depurar. El token y la cookie se enmascaran: no los pegue completos en ningún lado.
+        Map<String, String> vistos = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        headers.forEach((nombre, valor) -> vistos.put(nombre, switch (nombre.toLowerCase()) {
+            case "authorization" -> "Bearer ***" + valor.substring(Math.max(0, valor.length() - 6));
+            case "cookie" -> "***";
+            default -> valor;
+        }));
+        log.info("[DEBUG run] cuerpo={} | headers={}", request, vistos);
         return ResponseEntity.ok(GeneralReponse.ok(MessageKeys.SUCCESS, prospectSearchService.run(request)));
     }
 
@@ -81,6 +102,21 @@ public class SearchController {
     @Operation(summary = "Qué pasó con cada persona nueva de la búsqueda")
     public ResponseEntity<GeneralReponse> results(@PathVariable Integer id) {
         return ResponseEntity.ok(GeneralReponse.ok(MessageKeys.SUCCESS, prospectSearchService.runResults(id)));
+    }
+
+    @PreAuthorize(ProspeccionOperations.CAN_RUN)
+    @PostMapping("/candidates/{id}/unlock")
+    @Operation(summary = "Desbloquea a una persona pendiente: consigue el correo (gasta créditos), crea el contacto y el borrador")
+    public ResponseEntity<GeneralReponse> unlock(@PathVariable Integer id) {
+        return ResponseEntity.ok(GeneralReponse.ok(MessageKeys.SUCCESS, prospectSearchService.unlock(id)));
+    }
+
+    @PreAuthorize(ProspeccionOperations.CAN_RUN)
+    @PostMapping("/candidates/{id}/discard")
+    @Operation(summary = "Descarta a una persona pendiente (0 créditos; no vuelve a aparecer)")
+    public ResponseEntity<GeneralReponse> discard(@PathVariable Integer id) {
+        prospectSearchService.discard(id);
+        return ResponseEntity.ok(GeneralReponse.ok(MessageKeys.SUCCESS, null));
     }
 
     @PreAuthorize(ProspeccionOperations.CAN_RUN)

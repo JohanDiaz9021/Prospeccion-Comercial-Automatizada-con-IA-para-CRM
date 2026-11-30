@@ -984,6 +984,7 @@ function abrirDrawer(titulo, cuerpo, pie) {
   $("drawer-cuerpo").replaceChildren(...cuerpo);
   $("drawer-pie").replaceChildren(...pie);
   drawerConCambios = false;
+  $("drawer").classList.remove("ancho"); // solo el detalle de una búsqueda lo ensancha
   if (!$("drawer").open) $("drawer").showModal();
 }
 
@@ -1298,10 +1299,10 @@ async function cargarHistorial(d, contenedor) {
   ]))));
 }
 
-async function guardarVersion(d, asunto, html, boton) {
+async function guardarVersion(d, asunto, html, boton, alAprobar = false) {
   if (!asunto.trim() || !html.trim()) {
     avisoDrawer("error", "El asunto y el cuerpo son obligatorios.", "Faltan Datos");
-    return;
+    return null;
   }
   const res = await conCarga(boton, () => llamar("PUT", `${API}/drafts/${d.id}`, { subject: asunto, body: html, version: d.version }));
   if (!res.ok) {
@@ -1310,13 +1311,16 @@ async function guardarVersion(d, asunto, html, boton) {
     } else {
       avisoDrawer("error", textoError(res));
     }
-    return;
+    return null;
   }
   const nueva = res.datos.data;
-  pintarRevision(nueva);
-  avisoDrawer("ok", nueva.version === d.version ? "No había cambios: no se creó otra versión."
-    : `Se guardó como versión ${nueva.version}; la ${d.version} queda en el historial.`, "Cambios Guardados");
-  cargarBandeja(paginaBandeja);
+  if (!alAprobar) {
+    pintarRevision(nueva);
+    avisoDrawer("ok", nueva.version === d.version ? "No había cambios: no se creó otra versión."
+      : `Se guardó como versión ${nueva.version}; la ${d.version} queda en el historial.`, "Cambios Guardados");
+    cargarBandeja(paginaBandeja);
+  }
+  return nueva;
 }
 
 async function redactarDeNuevo(d, boton) {
@@ -1348,12 +1352,17 @@ async function descartarBorrador(d) {
 }
 
 async function aprobarBorrador(d, boton) {
+  let guardadoAlAprobar = false;
   if (drawerConCambios) {
-    avisoDrawer("alerta", "Guarde los cambios (Guardar Versión) antes de aprobar, o cancélelos.", "Cambios sin Guardar");
-    return;
+    const guardada = await guardarVersion(d, $("drawer-asunto").value, $("drawer-html").value, boton, true);
+    if (!guardada) return;
+    d = guardada;
+    drawerConCambios = false;
+    guardadoAlAprobar = true;
   }
   const ok = await confirmar({ titulo: "¿Aprobar Este Borrador?", icono: "schedule_send", boton: "Aprobar y Encolar",
-    texto: "Entra a la cola de envío con el siguiente turno permitido por la Ley 2300. Hoy no sale porque aún no hay buzón (5.2)." });
+    texto: (guardadoAlAprobar ? "Se guardó una versión nueva con sus cambios. " : "")
+      + "Entra a la cola de envío con el siguiente turno permitido por la Ley 2300. Hoy no sale porque aún no hay buzón (5.2)." });
   if (!ok) return;
   const res = await conCarga(boton, () => llamar("POST", `${API}/drafts/${d.id}/approve`));
   if (!res.ok) {
@@ -1483,13 +1492,14 @@ async function cargarCola() {
       ]),
     kpi(pausado ? "mal" : "ok", "Hoy", `${s.scheduledToday}`, pausado ? "envío pausado (límite 0)" : `de ${s.dailyLimit} correos`, [
       ["Correos por Día", `${s.dailyLimit}${s.limitsFromConfig ? "" : " (de arranque)"}`],
+      ["Calentamiento", s.warmupDay ? `Día ${s.warmupDay} de ${s.warmupDays} · al terminar ${s.configuredDailyLimit}` : "No"],
       ["Segundos entre Correos", `${s.spacingSeconds}${s.limitsFromConfig ? "" : " (de arranque)"}`],
     ]),
     kpi(s.queued ? "medio" : "ok", "En Cola", `${s.queued}`, "correos", [
       ["Próximo Turno", s.nextScheduled ? `${proximo.dia} ${proximo.fecha} ${proximo.hora}` : "—"],
       ["Enviados", numero(s.sent)],
       ["Fallidos · Cancelados", `${s.failed} · ${s.cancelled}`],
-      ["Buzón", { none: "Sin buzón", smtp: "SMTP (Mailpit)", gmail: "Gmail", graph: "Microsoft 365" }[s.mailboxProvider] ?? s.mailboxProvider],
+      ["Buzón", { none: "Sin buzón", smtp: "SMTP", gmail: "Gmail", graph: "Microsoft 365" }[s.mailboxProvider] ?? s.mailboxProvider],
     ]));
   if (!s.limitsFromConfig) {
     avisar("aviso-cola", "info", "La configuración no define Correos por Día y Segundos entre Correos: se usan los valores de arranque "
@@ -1609,7 +1619,7 @@ async function enviarYa() {
   if (r.failed) partes.push(`${r.failed} fallidos`);
   if (r.cancelled) partes.push(`${r.cancelled} cancelados (baja o borrador ya no aprobado)`);
   const tipo = r.failed || r.retried ? "alerta" : total ? "ok" : "info";
-  avisar("aviso-envio", tipo, `${partes.join(", ")}. Paró por: ${r.stoppedBy}.${r.sent ? " Véalos en Mailpit." : ""}`,
+  avisar("aviso-envio", tipo, `${partes.join(", ")}. Paró por: ${r.stoppedBy}.${r.lastError ? ` Motivo: ${r.lastError}.` : ""}`,
     total ? "Envío Hecho" : "Nada que Enviar");
   cargarCola();
 }
@@ -1650,8 +1660,124 @@ const RESULTADOS_BUSQUEDA = {
   DESCARTADO_IA: { clase: "", texto: "Descartado por la IA" },
   SIN_CORREO: { clase: "warning", texto: "Sin Correo" },
   EXCLUIDO: { clase: "error", texto: "Excluido" },
+  PENDIENTE: { clase: "info", texto: "Por Decidir" },
+  EN_PROCESO: { clase: "warning", texto: "Desbloqueando" },
+  DESCARTADO_PM: { clase: "", texto: "Descartado" },
 };
 let seguimiento = null;
+
+// Sectores: la persona escribe en español y se traduce al nombre exacto de Apollo (inglés, minúsculas).
+// [nombre de Apollo, nombre en español, otras formas de decirlo]
+const SECTORES_APOLLO = [
+  ["information technology & services", "Tecnología y Servicios de TI", "tecnologia, tecnologico, ti, it, sistemas, informatica, tecnologias de la informacion"],
+  ["computer software", "Software", "software, desarrollo de software, aplicaciones, tecnologia, tecnologico"],
+  ["internet", "Internet", "internet, plataformas digitales, digital"],
+  ["telecommunications", "Telecomunicaciones", "telecomunicaciones, telecom, telefonia, tecnologia, tecnologico"],
+  ["computer & network security", "Ciberseguridad", "ciberseguridad, seguridad informatica"],
+  ["hospital & health care", "Salud (Hospitales y Clínicas)", "salud, clinicas, hospitales, medicina, medico, ips, eps, sector salud"],
+  ["medical practice", "Consultorios Médicos", "consultorios, consultorios medicos, salud, medicos"],
+  ["pharmaceuticals", "Farmacéutico", "farmaceutico, farmacia, farmacias, laboratorios, salud"],
+  ["medical devices", "Equipos Médicos", "equipos medicos, dispositivos medicos, salud"],
+  ["health, wellness & fitness", "Bienestar", "bienestar, gimnasios, fitness, salud"],
+  ["financial services", "Servicios Financieros", "financiero, financieros, finanzas, servicios financieros"],
+  ["banking", "Banca", "banca, banco, bancos, bancario"],
+  ["insurance", "Seguros", "seguros, aseguradora, aseguradoras"],
+  ["accounting", "Contabilidad", "contabilidad, contable, contadores"],
+  ["retail", "Comercio (Retail)", "comercio, retail, tiendas, almacenes, venta minorista"],
+  ["wholesale", "Comercio Mayorista", "mayorista, mayoristas, distribucion, distribuidores"],
+  ["consumer goods", "Consumo Masivo", "consumo masivo, bienes de consumo, consumo"],
+  ["food & beverages", "Alimentos y Bebidas", "alimentos, bebidas, alimentos y bebidas"],
+  ["food production", "Producción de Alimentos", "produccion de alimentos, alimenticio, alimentos"],
+  ["restaurants", "Restaurantes", "restaurantes, gastronomia"],
+  ["hospitality", "Hotelería", "hoteleria, hoteles, hotel"],
+  ["leisure, travel & tourism", "Turismo", "turismo, viajes, turistico"],
+  ["construction", "Construcción", "construccion, constructoras, constructora, obras"],
+  ["real estate", "Inmobiliario", "inmobiliario, inmobiliaria, bienes raices, finca raiz"],
+  ["civil engineering", "Ingeniería Civil", "ingenieria civil, infraestructura, ingenieria"],
+  ["architecture & planning", "Arquitectura", "arquitectura, arquitectos, diseno arquitectonico"],
+  ["mechanical or industrial engineering", "Ingeniería Industrial", "ingenieria industrial, industrial, ingenieria mecanica, ingenieria"],
+  ["machinery", "Maquinaria", "maquinaria, equipos industriales"],
+  ["automotive", "Automotriz", "automotriz, automoviles, carros, vehiculos, concesionarios"],
+  ["oil & energy", "Petróleo y Energía", "petroleo, energia, hidrocarburos, gas, petrolero"],
+  ["renewables & environment", "Energías Renovables", "renovables, energias renovables, solar, ambiental, medio ambiente"],
+  ["utilities", "Servicios Públicos", "servicios publicos, acueducto, electricidad"],
+  ["mining & metals", "Minería", "mineria, minero, metales, minas"],
+  ["chemicals", "Químicos", "quimicos, quimica, quimico"],
+  ["plastics", "Plásticos", "plasticos, plastico"],
+  ["textiles", "Textil", "textil, textiles, telas, confecciones"],
+  ["apparel & fashion", "Moda", "moda, ropa, prendas, vestuario"],
+  ["logistics & supply chain", "Logística", "logistica, cadena de suministro, bodegas"],
+  ["transportation/trucking/railroad", "Transporte", "transporte, transportadora, carga, camiones"],
+  ["airlines/aviation", "Aviación", "aviacion, aerolineas, aereo"],
+  ["farming", "Agro", "agro, agricultura, agropecuario, agricola, campo"],
+  ["education management", "Educación", "educacion, colegios, educativo, academico"],
+  ["higher education", "Universidades", "universidades, universidad, educacion superior"],
+  ["e-learning", "Educación Virtual", "educacion virtual, e-learning, cursos en linea"],
+  ["marketing & advertising", "Mercadeo y Publicidad", "mercadeo, marketing, publicidad, agencias"],
+  ["media production", "Medios", "medios, produccion audiovisual, comunicaciones"],
+  ["management consulting", "Consultoría", "consultoria, consultores, consultora, asesoria"],
+  ["legal services", "Servicios Legales", "servicios legales, legal, juridico"],
+  ["law practice", "Firmas de Abogados", "abogados, firmas de abogados, derecho"],
+  ["human resources", "Recursos Humanos", "recursos humanos, rrhh, talento humano"],
+  ["staffing & recruiting", "Selección de Personal", "seleccion de personal, reclutamiento, temporales"],
+  ["security & investigations", "Seguridad Privada", "seguridad privada, vigilancia, seguridad"],
+  ["facilities services", "Servicios de Instalaciones", "servicios de instalaciones, mantenimiento, aseo"],
+  ["government administration", "Gobierno", "gobierno, publico, sector publico, alcaldias, entidades publicas"],
+  ["nonprofit organization management", "Sin Ánimo de Lucro", "sin animo de lucro, fundaciones, ong"],
+];
+
+function sinTildes(t) {
+  return String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Traduce lo que escribió la persona (español, uno por línea o con comas) a nombres de Apollo.
+ * Devuelve { apollo: [...], entendidos: [nombres en español], noReconocidos: [...] }.
+ */
+function traducirSectores(texto) {
+  const apollo = [];
+  const entendidos = [];
+  const noReconocidos = [];
+  String(texto || "").split(/[\n,;]/).map((t) => t.trim()).filter(Boolean).forEach((termino) => {
+    const q = sinTildes(termino);
+    // Ya es un nombre de Apollo (por ejemplo lo propuso la IA): se respeta tal cual.
+    const directo = SECTORES_APOLLO.find(([ap]) => ap === q);
+    let encontrados = directo ? [directo] : [];
+    if (!encontrados.length) {
+      encontrados = SECTORES_APOLLO.filter(([, nombre, formas]) =>
+        sinTildes(nombre) === q || formas.split(",").some((f) => sinTildes(f) === q));
+    }
+    if (!encontrados.length && q.length >= 4) {
+      encontrados = SECTORES_APOLLO.filter(([, nombre, formas]) =>
+        sinTildes(nombre).includes(q) || formas.split(",").some((f) => sinTildes(f).includes(q)));
+    }
+    if (!encontrados.length) {
+      noReconocidos.push(termino);
+      return;
+    }
+    encontrados.forEach(([ap, nombre]) => {
+      if (!apollo.includes(ap)) {
+        apollo.push(ap);
+        entendidos.push(nombre);
+      }
+    });
+  });
+  return { apollo, entendidos, noReconocidos };
+}
+
+/** Debajo del campo: a qué sectores de Apollo se traduce lo escrito. */
+function mostrarSectoresEntendidos() {
+  const r = traducirSectores($("f-sectores").value);
+  const partes = [];
+  if (r.entendidos.length) partes.push("Se buscará en: " + r.entendidos.join(" · "));
+  if (r.noReconocidos.length) {
+    partes.push("No reconocido: " + r.noReconocidos.join(", ")
+      + ". Pruebe con una palabra más simple (salud, tecnología, construcción, banca…).");
+  }
+  $("sectores-entendidos").textContent = partes.join(" — ");
+  $("f-sectores").toggleAttribute("aria-invalid", r.noReconocidos.length > 0);
+  if (!r.noReconocidos.length) $("f-sectores").removeAttribute("aria-invalid");
+}
 
 function opcionesFiltro(contenedor, valores) {
   $(contenedor).replaceChildren(...valores.map(([valor, texto]) =>
@@ -1668,10 +1794,10 @@ function marcados(contenedor) {
 
 function leerFiltros() {
   return {
-    personTitles: lineas($("f-cargos").value),
+    personTitles: lineas($("f-cargos").value).flatMap((c) => c.split(/[,;]/)).map((c) => c.trim()).filter(Boolean),
     personSeniorities: marcados("f-niveles"),
     organizationLocations: lineas($("f-ubicaciones").value),
-    organizationIndustries: lineas($("f-sectores").value),
+    organizationIndustries: traducirSectores($("f-sectores").value).apollo,
     organizationNumEmployeesRanges: marcados("f-tamanos"),
     keywords: $("f-claves").value.split(",").map((v) => v.trim()).filter(Boolean),
   };
@@ -1680,7 +1806,12 @@ function leerFiltros() {
 function pintarFiltros(f) {
   $("f-cargos").value = (f.personTitles || []).join("\n");
   $("f-ubicaciones").value = (f.organizationLocations || []).join("\n");
-  $("f-sectores").value = (f.organizationIndustries || []).join("\n");
+  // La IA propone nombres de Apollo (inglés): se muestran en español; los que no están en el diccionario, tal cual.
+  $("f-sectores").value = (f.organizationIndustries || []).map((ap) => {
+    const fila = SECTORES_APOLLO.find(([a]) => a === ap);
+    return fila ? fila[1] : ap;
+  }).join("\n");
+  mostrarSectoresEntendidos();
   $("f-claves").value = (f.keywords || []).join(", ");
   const marcar = (contenedor, valores) => $(contenedor).querySelectorAll("input").forEach((c) => {
     c.checked = (valores || []).includes(c.value);
@@ -1693,7 +1824,7 @@ function filtrosVacios(f) {
   return !f.personTitles.length && !f.personSeniorities.length && !f.organizationIndustries.length && !f.keywords.length;
 }
 
-async function interpretarBusqueda() {
+async function interpretarBusqueda(boton) {
   ocultar("aviso-interpretar");
   const frase = $("frase-busqueda").value.trim();
   $("frase-busqueda").removeAttribute("aria-invalid");
@@ -1701,18 +1832,29 @@ async function interpretarBusqueda() {
     $("frase-busqueda").setAttribute("aria-invalid", "true");
     avisar("aviso-interpretar", "error", "Escriba a quién busca, por ejemplo: " + EJEMPLO_BUSQUEDA + ".", "Falta la Búsqueda");
     $("frase-busqueda").focus();
-    return;
+    return false;
   }
-  const res = await conCarga($("interpretar"), () => llamar("POST", `${API}/search/interpret`, { naturalQuery: frase }));
+  const res = await conCarga(boton, () => llamar("POST", `${API}/search/interpret`, { naturalQuery: frase }));
   if (!res.ok) {
     avisar("aviso-interpretar", "error", textoError(res));
-    return;
+    return false;
   }
   const f = res.datos.data;
   pintarFiltros(f);
   $("resultado-previa").replaceChildren();
-  avisar("aviso-interpretar", "success", "Revise los filtros de abajo, ajústelos si hace falta y pida la vista previa "
-    + "o ejecute la búsqueda." + (f.model ? ` Modelo: ${f.model}.` : ""), "Filtros Listos");
+  avisar("aviso-busqueda", "success", "La IA llenó los filtros. Revíselos, ajústelos si hace falta y pida la vista "
+    + "previa o ejecute la búsqueda." + (f.model ? ` Modelo: ${f.model}.` : ""), "Filtros Listos");
+  abrirLateralIa(false); // los filtros llenos quedan a la vista
+  return true;
+}
+
+/** Panel lateral "¿A Quién Busca?" (Gemini): opcional, lo principal son los filtros. */
+function abrirLateralIa(abrir) {
+  $("lateral-ia").classList.toggle("oculto", !abrir);
+  $("lateral-fondo").classList.toggle("oculto", !abrir);
+  $("abrir-lateral-ia").setAttribute("aria-expanded", String(abrir));
+  if (abrir) $("frase-busqueda").focus();
+  else if (document.activeElement && $("lateral-ia").contains(document.activeElement)) $("abrir-lateral-ia").focus();
 }
 
 const FRECUENCIAS = { DAILY: "Diaria", WEEKLY: "Semanal" };
@@ -1725,6 +1867,15 @@ function cuerpoBusqueda() {
 
 function validarFiltros() {
   ocultar("aviso-busqueda");
+  const sectores = traducirSectores($("f-sectores").value);
+  if (sectores.noReconocidos.length) {
+    mostrarSectoresEntendidos();
+    avisar("aviso-busqueda", "error", "No se reconoce el sector: " + sectores.noReconocidos.join(", ")
+      + ". Escríbalo más simple (salud, tecnología, construcción, banca…) o déjelo vacío para buscar en todos.",
+    "Revise los Sectores");
+    $("f-sectores").focus();
+    return false;
+  }
   if (filtrosVacios(leerFiltros())) {
     avisar("aviso-busqueda", "error", "Agregue al menos un cargo, un nivel, un sector o una palabra clave. "
       + "Con solo la ciudad o el tamaño, Apollo traería a cualquier persona.", "Faltan Filtros");
@@ -1762,7 +1913,7 @@ async function vistaPrevia() {
     el("div", { clase: "tarjetas-creditos" }, [
       kpi("ok", "Personas en Apollo", numero(d.totalEntries), "con estos filtros"),
       kpi(d.newInSample ? "ok" : "medio", "Nuevas en la Muestra", `${d.newInSample}`, `de ${d.sample.length}`, [
-        ["Por Ejecución", "Hasta 25 personas nuevas"]]),
+        ["Por Ejecución", "Hasta 100 personas nuevas"]]),
     ]),
     el("div", { clase: "tabla-envoltura" }, [el("table", { clase: "tabla" }, [
       el("colgroup", {}, [el("col"), el("col"), el("col"), el("col", { style: "width:110px" }), el("col", { style: "width:110px" })]),
@@ -1772,25 +1923,30 @@ async function vistaPrevia() {
     el("p", { clase: "ayuda", style: "margin-top: var(--s)", texto: "Apollo no da apellido completo ni correo al buscar: los da al conseguir el correo, solo para quien pasa la calificación." }));
 }
 
-async function ejecutarBusqueda() {
+async function ejecutarBusqueda(boton = $("ejecutar-busqueda")) {
   if (!validarFiltros()) return;
   const cuerpo = cuerpoBusqueda();
   const ok = await confirmar({
     titulo: cuerpo.scheduled ? "¿Ejecutar y Crear la Campaña?" : "¿Ejecutar la Búsqueda?",
-    texto: "Se procesan hasta 25 personas nuevas. Conseguir el correo de las que pasen la calificación gasta créditos, "
-      + "con los topes de la pestaña Créditos. Los borradores quedan en la bandeja para que alguien los apruebe."
+    texto: "Se traen hasta 100 personas nuevas de Apollo, sin gastar créditos. Luego usted elige a quién desbloquear: "
+      + "solo eso gasta créditos (conseguir el correo) y deja el borrador en Por Aprobar."
       + (cuerpo.scheduled ? ` Además, la búsqueda se repetirá sola ${cuerpo.frequency === "WEEKLY"
         ? "una vez por semana" : "cada día hábil"} a las 6:00, solo con personas nuevas.` : ""),
     boton: "Ejecutar", icono: "play_arrow",
   });
   if (!ok) return;
-  const res = await conCarga($("ejecutar-busqueda"), () => llamar("POST", `${API}/search/run`, cuerpo));
+  const res = await conCarga(boton, () => llamar("POST", `${API}/search/run`, cuerpo));
   if (!res.ok) {
     avisar("aviso-busqueda", "error", textoError(res));
     return;
   }
   seguirEjecucion(res.datos.data);
   cargarBusquedas();
+}
+
+async function buscarEnUnPaso(boton) {
+  if (!(await interpretarBusqueda(boton))) return;
+  await ejecutarBusqueda(boton);
 }
 
 function etiquetaBusqueda(codigo) {
@@ -1805,10 +1961,10 @@ function pintarEjecucion(r) {
   $("titulo-ejecucion").textContent = `Búsqueda #${r.id}${r.parentSearchRunId ? ` (Campaña #${r.parentSearchRunId})` : ""}`;
   $("estado-ejecucion").replaceChildren(etiquetaBusqueda(r.statusCode));
   $("embudo-ejecucion").replaceChildren(
-    kpi("ok", "1. En Apollo", numero(r.foundCount), "personas", [["Nuevas Procesadas", `${r.newCount}`]]),
-    kpi(r.qualifiedCount ? "ok" : "medio", "2. Calificadas", `${r.qualifiedCount}`, `de ${r.newCount}`, [
-      ["Descartadas por la IA", `${res.DESCARTADO_IA || 0}`]]),
-    kpi((res.CREADO || 0) ? "ok" : "medio", "3. Contactos con Borrador", `${res.CREADO || 0}`, "en la bandeja", [
+    kpi("ok", "1. En Apollo", numero(r.foundCount), "personas", [["Nuevas Traídas", `${r.newCount}`]]),
+    kpi((res.PENDIENTE || 0) ? "ok" : "medio", "2. Por Decidir", `${res.PENDIENTE || 0}`, `de ${r.newCount}`, [
+      ["Descartadas", `${(res.DESCARTADO_PM || 0) + (res.DESCARTADO_IA || 0)}`]]),
+    kpi((res.CREADO || 0) ? "ok" : "medio", "3. Contactos con Borrador", `${res.CREADO || 0}`, "en Por Aprobar", [
       ["Sin Correo", `${res.SIN_CORREO || 0}`],
       ["Excluidos", `${res.EXCLUIDO || 0}`]]));
   const nota = [];
@@ -1820,10 +1976,20 @@ function pintarEjecucion(r) {
     nota.push(alertaFija(r.statusCode === "4" ? "error" : "warning", r.statusCode === "4" ? "error" : "warning",
       r.statusCode === "4" ? "La Búsqueda Falló" : "Terminó con Observaciones", r.errorDetail));
   }
-  if (!enCurso && (res.CREADO || 0) > 0) {
-    const ir = el("button", { type: "button", clase: "btn primary" }, [el("span", { clase: "icono", texto: "inbox" }), "Revisar en la Bandeja"]);
-    ir.addEventListener("click", () => irA("panel-bandeja"));
-    nota.push(el("div", { clase: "barra-acciones", style: "margin-top: var(--m)" }, [ir]));
+  if (!enCurso) {
+    const botones = [];
+    if ((res.PENDIENTE || 0) > 0) {
+      const elegir = el("button", { type: "button", clase: "btn primary" }, [el("span", { clase: "icono", texto: "how_to_reg" }),
+        `Elegir a Quién Desbloquear (${res.PENDIENTE})`]);
+      elegir.addEventListener("click", () => verResultados(r));
+      botones.push(elegir);
+    }
+    if ((res.CREADO || 0) > 0) {
+      const ir = el("button", { type: "button", clase: "btn secondary" }, [el("span", { clase: "icono", texto: "inbox" }), "Ir a Por Aprobar"]);
+      ir.addEventListener("click", () => irA("panel-bandeja"));
+      botones.push(ir);
+    }
+    if (botones.length) nota.push(el("div", { clase: "barra-acciones", style: "margin-top: var(--m)" }, [el("div", { clase: "grupo-botones" }, botones)]));
   }
   $("nota-ejecucion").replaceChildren(...nota);
 }
@@ -1860,10 +2026,11 @@ async function cargarBusquedas() {
     return;
   }
   $("tabla-busquedas").replaceChildren(el("div", { clase: "tabla-envoltura" }, [el("table", { clase: "tabla" }, [
-    el("colgroup", {}, [el("col", { style: "width:70px" }), el("col"), el("col", { style: "width:110px" }),
-      el("col", { style: "width:120px" }), el("col", { style: "width:270px" }), el("col", { style: "width:200px" }),
+    el("colgroup", {}, [el("col", { style: "width:60px" }), el("col"), el("col", { style: "width:105px" }),
+      el("col", { style: "width:115px" }), el("col", { style: "width:90px" }), el("col", { style: "width:90px" }),
+      el("col", { style: "width:110px" }), el("col", { style: "width:100px" }), el("col", { style: "width:170px" }),
       el("col", { style: "width:80px" })]),
-    el("thead", {}, [el("tr", {}, ["#", "Búsqueda", "Fecha", "Estado", "Apollo · Nuevas · Calificadas · Contactos", "Campaña Diaria", "Acciones"]
+    el("thead", {}, [el("tr", {}, ["#", "Búsqueda", "Fecha", "Estado", "En Apollo", "Nuevas", "Por Decidir", "Contactos", "Campaña Diaria", "Acciones"]
       .map((t) => el("th", { texto: t })))]),
     el("tbody", {}, filas.map(filaBusqueda)),
   ])]));
@@ -1872,8 +2039,8 @@ async function cargarBusquedas() {
 function filaBusqueda(r) {
   const res = r.results || {};
   const texto = r.naturalQuery || "(Solo filtros)";
-  const ver = el("button", { type: "button", clase: "btn-icono accion", title: "Ver qué pasó con cada persona",
-    "aria-label": "Ver resultados" }, [el("span", { clase: "icono", texto: "visibility" })]);
+  const ver = el("button", { type: "button", clase: "btn-icono accion", title: "Ver las personas y elegir a quién desbloquear",
+    "aria-label": "Ver personas" }, [el("span", { clase: "icono", texto: "visibility" })]);
   ver.addEventListener("click", () => verResultados(r));
   let campana;
   if (r.parentSearchRunId) {
@@ -1890,7 +2057,10 @@ function filaBusqueda(r) {
     el("td", { title: texto, texto }),
     el("td", { texto: r.createdDate ? partesFecha(r.createdDate).fecha : "—" }),
     el("td", { clase: "centro" }, [etiquetaBusqueda(r.statusCode)]),
-    el("td", { clase: "centro", texto: `${numero(r.foundCount)} · ${r.newCount} · ${r.qualifiedCount} · ${res.CREADO || 0}` }),
+    el("td", { clase: "centro", texto: numero(r.foundCount) }),
+    el("td", { clase: "centro", texto: String(r.newCount) }),
+    el("td", { clase: "centro", texto: String(res.PENDIENTE || 0) }),
+    el("td", { clase: "centro", texto: String(res.CREADO || 0) }),
     el("td", {}, [campana]),
     el("td", { clase: "centro" }, [ver]),
   ]);
@@ -1913,10 +2083,67 @@ async function cambiarCampana(r, boton) {
   cargarBusquedas();
 }
 
+// Detalle de una búsqueda: resumen, conteos, buscador por empresa/nombre/cargo y la lista de personas.
+let panelPersonas = null;
+
+function chipsFiltro(titulo, icono, valores) {
+  return el("div", { clase: "resumen-fila" }, [
+    el("span", { clase: "resumen-etiqueta" }, [el("span", { clase: "icono", texto: icono }), titulo]),
+    el("div", { clase: "chips" }, valores.length
+      ? valores.map((v) => el("span", { clase: "chip", texto: v }))
+      : [el("span", { clase: "ayuda", texto: "Sin filtro" })]),
+  ]);
+}
+
+function nombreSectorEs(apollo) {
+  const fila = SECTORES_APOLLO.find(([a]) => a === apollo);
+  return fila ? fila[1] : apollo;
+}
+
+/** Texto con la coincidencia resaltada (sin tildes ni mayúsculas). */
+function resaltar(texto, q) {
+  const t = String(texto || "");
+  if (!q) return [t];
+  const plano = sinTildes(t);
+  const i = plano.indexOf(q);
+  // sinTildes puede cambiar el largo (espacios repetidos); si no coincide el largo, no se resalta.
+  if (i < 0 || plano.length !== t.length) return [t];
+  return [t.slice(0, i), el("mark", { texto: t.slice(i, i + q.length) }), t.slice(i + q.length)];
+}
+
+function personaCoincide(p, q) {
+  if (!q) return true;
+  return sinTildes([p.firstName, p.lastName, p.title, p.organizationName].filter(Boolean).join(" ")).includes(q);
+}
+
+function repintarPersonas() {
+  const pn = panelPersonas;
+  if (!pn) return;
+  const q = sinTildes(pn.entrada.value);
+  const visibles = pn.filas.filter((p) => personaCoincide(p, q));
+  pn.tbody.replaceChildren(...(visibles.length
+    ? visibles.map((p) => filaPersona(p, pn.r, pn.aviso, q))
+    : [el("tr", {}, [el("td", { colspan: "3", clase: "centro ayuda", texto: `Ninguna persona coincide con "${pn.entrada.value.trim()}".` })])]));
+  const cuenta = (c) => pn.filas.filter((p) => p.result === c).length;
+  const pendientes = cuenta("PENDIENTE");
+  pn.conteos.replaceChildren(
+    datoResumen(pn.filas.length, "personas"),
+    datoResumen(pendientes, "por decidir", pendientes ? "info" : ""),
+    datoResumen(cuenta("CREADO"), "desbloqueadas", cuenta("CREADO") ? "ok" : ""),
+    datoResumen(cuenta("DESCARTADO_PM") + cuenta("DESCARTADO_IA"), "descartadas"),
+    ...(cuenta("SIN_CORREO") + cuenta("EXCLUIDO") ? [datoResumen(cuenta("SIN_CORREO") + cuenta("EXCLUIDO"), "sin contacto", "alerta")] : []));
+  pn.cantidad.textContent = q ? `Mostrando ${visibles.length} de ${pn.filas.length}` : `${pn.filas.length} personas`;
+}
+
+function datoResumen(valor, etiqueta, tono) {
+  return el("div", { clase: `dato-resumen ${tono || ""}` }, [el("strong", { texto: numero(valor) }), el("span", { texto: etiqueta })]);
+}
+
 async function verResultados(r) {
   const contenido = el("div", {}, [skeleton(5)]);
   const pie = [botonCancelar("Cerrar")];
   abrirDrawer(`Búsqueda #${r.id}`, [contenido], pie);
+  $("drawer").classList.add("ancho"); // más espacio para leer el nombre completo de las empresas
   const res = await llamar("GET", `${API}/search/runs/${r.id}/results`);
   if (!res.ok) {
     contenido.replaceChildren(alertaFija("error", "error", "No se Pudo Cargar", textoError(res)));
@@ -1925,34 +2152,88 @@ async function verResultados(r) {
   const filas = res.datos.data;
   let filtros = {};
   try { filtros = JSON.parse(r.filtersJson || "{}"); } catch { filtros = {}; }
-  const resumen = [
-    ...rof("Búsqueda", r.naturalQuery || "(Solo filtros)"),
-    ...rof("Cargos", (filtros.personTitles || []).join(", ") || "—"),
-    ...rof("Ubicación", (filtros.organizationLocations || []).join(" · ") || "—"),
-    ...rof("Sectores", (filtros.organizationIndustries || []).join(", ") || "—"),
-  ];
+  const resumen = el("div", { clase: "resumen-busqueda" }, [
+    el("div", { clase: "resumen-titulo", texto: r.naturalQuery || "Búsqueda con filtros" }),
+    chipsFiltro("Cargos", "badge", filtros.personTitles || []),
+    chipsFiltro("Ubicación", "location_on", filtros.organizationLocations || []),
+    chipsFiltro("Sectores", "domain", (filtros.organizationIndustries || []).map(nombreSectorEs)),
+  ]);
   if (!filas.length) {
-    contenido.replaceChildren(...resumen, el("div", { clase: "vacio" }, [
+    contenido.replaceChildren(resumen, el("div", { clase: "vacio" }, [
       el("span", { clase: "icono", texto: "group_off" }),
       el("strong", { texto: "Sin Personas Nuevas" }),
       el("p", { clase: "ayuda", texto: "Todas las personas de esta búsqueda ya se habían procesado antes." })]));
     return;
   }
-  contenido.replaceChildren(...resumen, el("div", { clase: "tabla-envoltura" }, [el("table", { clase: "tabla" }, [
-    el("colgroup", {}, [el("col", { style: "width:170px" }), el("col", { style: "width:70px" }), el("col")]),
-    el("thead", {}, [el("tr", {}, ["Resultado", "Puntaje", "Contacto"].map((t) => el("th", { texto: t })))]),
-    el("tbody", {}, filas.map((p) => {
-      const e = RESULTADOS_BUSQUEDA[p.result] || { clase: "", texto: p.result };
-      const contacto = p.pmLeafletContactId
-        ? [p.firstName, p.title, p.organizationName].filter(Boolean).join(" · ")
-        : "No se guardan datos de quien no se contacta";
-      return el("tr", {}, [
-        el("td", {}, [el("span", { clase: `label ${e.clase}`, texto: e.texto })]),
-        el("td", { clase: "centro", texto: p.score == null ? "—" : String(p.score) }),
-        el("td", { title: contacto, texto: contacto, clase: p.pmLeafletContactId ? "" : "ayuda" }),
-      ]);
-    })),
-  ])]));
+  const aviso = el("div", { clase: "alert oculto", role: "status", style: "margin: var(--m) 0" });
+  const conteos = el("div", { clase: "conteos-resumen" });
+  const cantidad = el("span", { clase: "ayuda" });
+  const entrada = el("input", { type: "search", id: "buscar-personas", clase: "buscador-personas",
+    placeholder: "Filtrar por empresa, nombre o cargo (ej.: Sanitas)", "aria-label": "Filtrar personas" });
+  const tbody = el("tbody", {});
+  panelPersonas = { filas, r, aviso, entrada, tbody, conteos, cantidad };
+  entrada.addEventListener("input", repintarPersonas);
+  contenido.replaceChildren(resumen, conteos, aviso,
+    el("div", { clase: "barra-buscador" }, [el("span", { clase: "icono", texto: "search" }), entrada, cantidad]),
+    el("div", { clase: "tabla-envoltura" }, [el("table", { clase: "tabla tabla-personas" }, [
+      el("colgroup", {}, [el("col"), el("col", { style: "width:120px" }), el("col", { style: "width:210px" })]),
+      el("thead", {}, [el("tr", {}, ["Persona", "Estado", "Acciones"].map((t) => el("th", { texto: t })))]),
+      tbody,
+    ])]));
+  repintarPersonas();
+}
+
+/** Una persona de la búsqueda: quién es y, si está por decidir, Desbloquear o Descartar. */
+function filaPersona(p, r, aviso, q) {
+  const e = RESULTADOS_BUSQUEDA[p.result] || { clase: "", texto: p.result };
+  const nombre = [p.firstName, p.lastName].filter(Boolean).join(" ");
+  const quien = nombre || p.title || p.organizationName
+    ? el("div", {}, [el("strong", {}, resaltar(nombre || "(Sin nombre)", q)),
+      el("div", { clase: "ayuda" }, [...resaltar(p.title || "", q), p.title && p.organizationName ? " · " : "",
+        ...resaltar(p.organizationName || "", q)]),
+      p.result === "PENDIENTE" && p.hasEmail === false ? el("div", { clase: "ayuda", texto: "Apollo indica que no tiene correo" }) : null])
+    : el("span", { clase: "ayuda", texto: "No se guardan datos de quien no se contacta" });
+  const acciones = [];
+  if (p.result === "PENDIENTE") {
+    const desbloquear = el("button", { type: "button", clase: "btn primary", title: "Conseguir el correo, crear el contacto y redactar" },
+      [el("span", { clase: "icono", texto: "lock_open" }), "Desbloquear"]);
+    const descartar = el("button", { type: "button", clase: "btn-icono accion", title: "Descartar (no gasta créditos)",
+      "aria-label": "Descartar" }, [el("span", { clase: "icono", texto: "close" })]);
+    desbloquear.addEventListener("click", () => decidirPersona(p, r, "unlock", desbloquear, aviso));
+    descartar.addEventListener("click", () => decidirPersona(p, r, "discard", descartar, aviso));
+    acciones.push(el("div", { clase: "grupo-botones" }, [desbloquear, descartar]));
+  } else if (p.result === "CREADO") {
+    const ir = el("button", { type: "button", clase: "btn tertiary" }, [el("span", { clase: "icono", texto: "inbox" }), "Por Aprobar"]);
+    ir.addEventListener("click", () => { cerrarDrawer(); irA("panel-bandeja"); });
+    acciones.push(ir);
+  }
+  return el("tr", {}, [
+    el("td", {}, [quien]),
+    el("td", {}, [el("span", { clase: `label ${e.clase}`, texto: e.texto })]),
+    el("td", {}, acciones),
+  ]);
+}
+
+async function decidirPersona(p, r, accion, boton, aviso) {
+  const res = await conCarga(boton, () => llamar("POST", `${API}/search/candidates/${p.id}/${accion}`));
+  if (!res.ok) {
+    pintarAlerta(aviso, "error", textoError(res), "No se Pudo");
+    return;
+  }
+  if (accion === "unlock") {
+    const d = res.datos.data;
+    pintarAlerta(aviso, d.result === "CREADO" ? (d.drafted ? "ok" : "alerta") : "alerta", d.message,
+      d.result === "CREADO" ? "Desbloqueado" : "Sin Contacto");
+  }
+  // Refresca la lista (conservando el filtro escrito), la tarjeta de la ejecución y el historial.
+  const lista = await llamar("GET", `${API}/search/runs/${r.id}/results`);
+  if (lista.ok && panelPersonas && panelPersonas.r.id === r.id) {
+    panelPersonas.filas = lista.datos.data;
+    repintarPersonas();
+  }
+  const run = await llamar("GET", `${API}/search/runs/${r.id}`);
+  if (run.ok && !$("tarjeta-ejecucion").classList.contains("oculto")) pintarEjecucion(run.datos.data);
+  cargarBusquedas();
 }
 
 async function repetirCampanas() {
@@ -2011,23 +2292,25 @@ function pintarModoApollo(info) {
 function iniciarBusqueda() {
   opcionesFiltro("f-niveles", NIVELES_APOLLO);
   opcionesFiltro("f-tamanos", TAMANOS_APOLLO);
+  $("f-sectores").addEventListener("input", mostrarSectoresEntendidos);
   $("frase-busqueda").addEventListener("input", () => {
     $("contador-frase").textContent = numero($("frase-busqueda").value.length);
   });
   $("frase-busqueda").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      interpretarBusqueda();
+      buscarEnUnPaso($("buscar-un-paso"));
     }
   });
-  $("interpretar").addEventListener("click", interpretarBusqueda);
-  $("ejemplo-busqueda").addEventListener("click", () => {
-    $("frase-busqueda").value = EJEMPLO_BUSQUEDA;
-    $("contador-frase").textContent = numero(EJEMPLO_BUSQUEDA.length);
-    interpretarBusqueda();
+  $("abrir-lateral-ia").addEventListener("click", () => abrirLateralIa(true));
+  $("cerrar-lateral-ia").addEventListener("click", () => abrirLateralIa(false));
+  $("lateral-fondo").addEventListener("click", () => abrirLateralIa(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("lateral-ia").classList.contains("oculto")) abrirLateralIa(false);
   });
+  $("buscar-un-paso").addEventListener("click", () => buscarEnUnPaso($("buscar-un-paso")));
   $("vista-previa").addEventListener("click", vistaPrevia);
-  $("ejecutar-busqueda").addEventListener("click", ejecutarBusqueda);
+  $("ejecutar-busqueda").addEventListener("click", () => ejecutarBusqueda());
   $("recargar-busquedas").addEventListener("click", cargarBusquedas);
   $("repetir-campanas").addEventListener("click", repetirCampanas);
   $("borrar-busquedas").addEventListener("click", borrarBusquedas);
@@ -2210,10 +2493,20 @@ function ocultarTooltip() {
   $("tooltip").classList.add("oculto");
 }
 
+let temporizadorPanel;
+
+function programarCargaPanel() {
+  clearTimeout(temporizadorPanel);
+  temporizadorPanel = setTimeout(cargarPanel, 400);
+}
+
 function iniciarPanel() {
   filtrosPanelPorDefecto();
+  ["panel-desde", "panel-hasta", "panel-campana"].forEach((id) =>
+    $(id).addEventListener("change", programarCargaPanel));
   $("buscar-panel").addEventListener("click", cargarPanel);
   $("limpiar-panel").addEventListener("click", () => {
+    clearTimeout(temporizadorPanel);
     filtrosPanelPorDefecto();
     cargarPanel();
   });
@@ -2225,10 +2518,15 @@ function iniciarPanel() {
 
 // ---------------------------------------------------------------- navegación
 
-const ANCLAS = { "panel-panel": "#panel", "panel-busqueda": "#busqueda", "panel-config": "#configuracion", "panel-calificar": "#calificar", "panel-redactar": "#redactar",
+const ANCLAS = { "panel-resumen": "#resumen", "panel-panel": "#panel", "panel-busqueda": "#busqueda", "panel-config": "#configuracion", "panel-calificar": "#calificar", "panel-redactar": "#redactar",
   "panel-correo": "#correo", "panel-bandeja": "#bandeja", "panel-creditos": "#creditos", "panel-cola": "#cola" };
 
 function cambiarPestana(boton) {
+  // Si la pestaña es de Herramientas, la fila de herramientas queda abierta (y su botón visible).
+  if (boton.closest("#herramientas")) {
+    $("mostrar-herramientas").classList.remove("oculto");
+    mostrarHerramientas(true);
+  }
   document.querySelectorAll(".tab").forEach((p) => {
     const activa = p === boton;
     p.classList.toggle("activa", activa);
@@ -2242,12 +2540,45 @@ function cambiarPestana(boton) {
   }
   if (boton.dataset.panel === "panel-busqueda") cargarBusquedas();
   if (boton.dataset.panel === "panel-creditos") cargarCreditos();
-  if (boton.dataset.panel === "panel-bandeja") cargarBandeja(paginaBandeja);
+  if (boton.dataset.panel === "panel-bandeja") {
+    cargarBandeja(paginaBandeja);
+    cargarResumenBandeja();
+  }
   if (boton.dataset.panel === "panel-cola") {
     cargarCola();
     cargarBloqueos();
     if (!$("tabla-festivos").children.length) cargarFestivos();
   }
+}
+
+function mostrarHerramientas(abrir) {
+  $("herramientas").classList.toggle("oculto", !abrir);
+  $("mostrar-herramientas").setAttribute("aria-expanded", String(abrir));
+  $("mostrar-herramientas").classList.toggle("abierto", abrir);
+}
+
+/** Franja de "Por Aprobar": lo esencial del Panel sin salir de la pestaña (mes en curso). */
+async function cargarResumenBandeja() {
+  const caja = $("resumen-bandeja");
+  const res = await llamar("GET", `${API}/dashboard`);
+  if (!res.ok || !res.datos || !res.datos.data) {
+    caja.replaceChildren();
+    return;
+  }
+  const d = res.datos.data;
+  const dato = (valor, etiqueta, ir) => {
+    const hijos = [el("strong", { texto: numero(valor) }), el("span", { texto: etiqueta })];
+    if (!ir) return el("div", { clase: "dato" }, hijos);
+    const enlace = el("a", { clase: "dato", href: "#" }, hijos);
+    enlace.addEventListener("click", (e) => { e.preventDefault(); irA(ir); });
+    return enlace;
+  };
+  caja.replaceChildren(
+    dato(d.pending.draftsToReview, "por aprobar"),
+    dato(d.pending.queued, "en cola de envío", "panel-cola"),
+    dato(d.funnel.sent, "enviados este mes", "panel-panel"),
+    dato(d.funnel.replied, "respondieron este mes", "panel-panel"),
+    dato(d.funnel.handedOff || 0, "pasaron al vendedor", "panel-panel"));
 }
 
 function irA(panel) {
@@ -2261,6 +2592,14 @@ function iniciar() {
   iniciarBusqueda();
   iniciarPanel();
   document.querySelectorAll(".tab").forEach((p) => p.addEventListener("click", () => cambiarPestana(p)));
+  $("mostrar-herramientas").addEventListener("click", () =>
+    mostrarHerramientas($("herramientas").classList.contains("oculto")));
+  // Los PM solo ven Por Aprobar y Buscar. Las herramientas de prueba, con ?herramientas en la dirección (o al
+  // entrar directo a una de ellas, por ejemplo #cola).
+  if (new URLSearchParams(location.search).has("herramientas")) {
+    $("mostrar-herramientas").classList.remove("oculto");
+    $("acciones-demo").classList.remove("oculto");
+  }
 
   $("perfil").addEventListener("input", () => { revisarPerfil(); marcarCambios(true); });
   $("mensaje").addEventListener("input", () => { revisarMensaje(); marcarCambios(true); });
@@ -2333,8 +2672,10 @@ function iniciar() {
     irA("panel-correo");
   } else if (ancla === "#cola") {
     irA("panel-cola");
-  } else if (ancla === "#bandeja") {
-    irA("panel-bandeja");
+  } else if (ancla === "#resumen") {
+    irA("panel-resumen");
+  } else {
+    irA("panel-busqueda"); // primer paso del flujo: abre por defecto
   }
   if (ancla === "#calificar-ejemplos") {
     EJEMPLOS.forEach((e) => agregarContacto(e));

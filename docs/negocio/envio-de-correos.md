@@ -1,8 +1,9 @@
 # Envío de los correos (tarea 5.2)
 
 - **Estado:** parte común lista y probada en local con Mailpit: armar el correo, enviarlo con turno, reintentos y
-  marca de enviado o fallido, y leer lo que llega al buzón en MIME. Falta el conector del buzón real (Microsoft 365 o
-  Gmail), que se agrega cuando TI defina el proveedor (1.11): solo entrega y lee el MIME que ya arma el sistema.
+  marca de enviado o fallido, y leer lo que llega al buzón en MIME. Falta el conector de Microsoft Graph para el
+  buzón de Microsoft 365 (decidido el 2026-11-25; credenciales con la 1.11): solo entrega y lee el MIME que ya arma el
+  sistema.
 - **Última actualización:** 2026-11-25
 
 El único paso humano es aprobar el correo (5.1). Desde ahí todo es automático: el correo espera su turno en la cola
@@ -51,7 +52,7 @@ Es el costo de no perder ninguno; en la operación normal no pasa.
 |---|---|
 | `none` | Sin buzón: los correos esperan en la cola |
 | `smtp` | **Solo pruebas, con Mailpit.** Por seguridad solo acepta un servidor local; otro exige `SMTP_ALLOW_REMOTE_HOST=true` a propósito |
-| `graph` / `gmail` | Buzón real cuando TI lo defina (1.11). Usan las mismas piezas: el MIME que arma el sistema y el lector de MIME para lo que llega |
+| `graph` | Buzón real de Microsoft 365 (decidido; credenciales con la 1.11). Usa las mismas piezas: el MIME que arma el sistema y el lector de MIME para lo que llega. `gmail` queda como alternativa |
 
 ## Probarlo en local con Mailpit
 
@@ -81,11 +82,66 @@ Prueba hecha el 2026-11-24, con contactos `[DEMO]` inventados y un Mailpit de pr
 - Con el buzón apagado apareció un error: "Enviar Ya" gastaba los tres intentos de una vez. Se corrigió (la pasada se
   detiene al primer error temporal) y quedó cubierto por pruebas automáticas. Falta repetir esa prueba en vivo.
 
+## Buzón real de Microsoft 365 por SMTP (mientras llega Graph)
+
+Decidido el 2026-11-25: mientras el administrador de Microsoft 365 registra la aplicación de Graph (1.11), el sistema
+envía desde `notificaciones@gtccorporation.com` por SMTP con usuario y contraseña. Ese buzón también lo usa el Sistema
+de Costos.
+
+- **Solo envía.** Microsoft ya no deja leer un buzón con usuario y contraseña, así que el seguimiento (5.4) y el paso al
+  vendedor (5.6) esperan a Graph. Mientras tanto, las respuestas llegan al buzón y se revisan a mano.
+- **Seguro de pruebas:** con un servidor real es obligatorio `SMTP_ALLOWED_RECIPIENTS`. Con una lista de correos de
+  prueba, el sistema solo les escribe a ellos, y cualquier otro envío queda **Fallido** sin salir. Con `*` escribe a
+  todos: solo para el piloto o producción. Sin la variable, el servicio no arranca.
+- Microsoft anunció el retiro del SMTP con contraseña. Si el inquilino ya lo apagó, el primer envío falla con un error
+  de autenticación (535) y hay que pasar a Graph.
+- Antes de subir el volumen faltan DKIM con el dominio propio y DMARC en `gtccorporation.com` (hoy SPF pasa; DKIM
+  firma con `onmicrosoft.com` y no hay DMARC). Ver [prerrequisitos-ti.md](../operacion/prerrequisitos-ti.md).
+
+Prueba del 2026-11-25 con `notificaciones@`:
+- El seguro de destinatarios bloqueó dos correos de prueba con dirección inventada.
+- El correo al destinatario permitido llegó a Microsoft, que lo rechazó con `535 5.7.139 Authentication unsuccessful,
+  user password has expired`. Eso confirma que el SMTP con contraseña está **habilitado** para el buzón, pero la
+  contraseña **venció**: GTC tiene una política de vencimiento.
+- La renueva el administrador o el dueño de la cuenta. Conviene que no venza, porque es una cuenta de servicio (también
+  la usa el Sistema de Costos), o pasar a Graph con permisos de aplicación, que no usa contraseña.
+
+**Decisión (2026-11-25): OAuth en lugar de contraseña.** GTCAudit ya envía desde `notificaciones@` con OAuth 2.0
+(XOAUTH2) usando una aplicación de Entra ID (documento "Configuración de envío de correo – GTCAudit", de Soporte).
+El sistema hace lo mismo: pide un token a Microsoft con el Id. de inquilino, el Id. de aplicación y un *client secret*,
+y envía por `smtp.office365.com:587` sin la contraseña del buzón. Así no lo afecta el vencimiento de esa contraseña.
+- Pedir al administrador un **secreto propio para Prospección IA**, como recomienda el documento: al vencer o rotar uno,
+  no se afecta a los demás productos. Anotar su fecha de vencimiento (6, 12 o 24 meses).
+- Errores de Microsoft al pedir el token (`AADSTS7000222` secreto vencido, `AADSTS7000215` secreto inválido) salen
+  en el aviso de "Enviar Ya" y en el log.
+- Igual que con contraseña, **solo envía**: leer el buzón necesita permisos de Graph que esa aplicación no tiene.
+
+```
+SMTP_OAUTH_TENANT_ID=<Id. de inquilino del documento>
+SMTP_OAUTH_CLIENT_ID=<Id. de aplicación del documento>
+SMTP_OAUTH_CLIENT_SECRET=<secreto, entregado por un canal seguro>
+```
+
+Con contraseña (si no hay OAuth), en el `.env` (la contraseña solo ahí, nunca en el código ni en el chat):
+
+```
+MAILBOX_PROVIDER=smtp
+MAILBOX_FROM_ADDRESS=notificaciones@gtccorporation.com
+SMTP_HOST=smtp.office365.com
+SMTP_PORT=587
+SMTP_STARTTLS=true
+SMTP_ALLOW_REMOTE_HOST=true
+SMTP_USERNAME=notificaciones@gtccorporation.com
+SMTP_PASSWORD=<contraseña del buzón>
+SMTP_ALLOWED_RECIPIENTS=<correo personal de quien prueba>
+MAILPIT_API_URL=
+```
+
 ## Configuración
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
-| `MAILBOX_PROVIDER` | `none` | `smtp` (Mailpit), `graph` o `gmail` |
+| `MAILBOX_PROVIDER` | `none` | `smtp` (Mailpit) o `graph` (Microsoft 365) |
 | `MAILBOX_FROM_ADDRESS` | vacío (local: `prospeccion@gtc-prueba.local`) | Buzón que envía; su dominio va en el Message-ID |
 | `MAILBOX_FROM_NAME` | Equipo Comercial GTC | Nombre que ve el destinatario |
 | `MAILBOX_MAX_ATTEMPTS` | 3 | Intentos antes de dejarlo fallido |
@@ -99,7 +155,7 @@ Los límites (correos por día y segundos entre correos) están en la pestaña *
 
 ## Pendiente
 
-- Conector del buzón real (Graph o Gmail) cuando TI defina el proveedor (1.11). Solo debe entregar el MIME
+- Conector de Microsoft Graph (credenciales con la 1.11). Solo debe entregar el MIME
   (`MimeEmails.build`) y leer los mensajes en MIME (`MimeEmails.parse`); el resto ya está.
 - Datos reales del pie legal: NIT, dirección y política de datos (jurídica, 1.10).
 - Calentamiento del buzón (1.12): subir poco a poco los correos por día en la pestaña Configuración.

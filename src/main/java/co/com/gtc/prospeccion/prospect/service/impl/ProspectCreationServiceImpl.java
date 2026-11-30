@@ -47,6 +47,7 @@ public class ProspectCreationServiceImpl implements ProspectCreationService {
 
     static final int MAX_REASON = 500;
     static final String NO_NAME = "Empresa sin nombre";
+    static final int COMPANY_NAME_MAX = 30;
 
     private final CrmProspectPort crmProspectPort;
     private final ProspectExtDAO prospectExtDAO;
@@ -77,12 +78,19 @@ public class ProspectCreationServiceImpl implements ProspectCreationService {
         ApolloOrganizationDTO org = person.getOrganization() != null ? person.getOrganization()
                 : new ApolloOrganizationDTO();
         String email = found.getEmail().strip().toLowerCase(Locale.ROOT);
-        String companyName = blank(org.getName()) ? NO_NAME : org.getName().strip();
+        // La columna "Empresa o Persona" del CRM une FIRSTNAME, MIDDLENAME, SURNAME y MIDDLESURNAME (VARCHAR(30) cada
+        // uno) y no hay campo de empresa: se guarda nombre, apellido y la empresa en MIDDLESURNAME (decisión del PM,
+        // 30/11). Sin nombre de la persona, FIRSTNAME lleva la empresa.
+        String companyName = cut(blank(org.getName()) ? NO_NAME : org.getName().strip(), COMPANY_NAME_MAX);
+        String firstName = cut(trimmed(person.getFirstName()), COMPANY_NAME_MAX);
         Integer score = qualification == null ? null : qualification.getScore();
 
         CreatedProspect created = crmProspectPort.createProspect(FullProspectRequestDTO.builder()
                 .leaflet(LeafletRequestDTO.builder()
-                        .firstName(companyName)
+                        .firstName(firstName == null ? companyName : firstName)
+                        // Solo el primer apellido, para que la columna quepa en una línea; el completo queda en el contacto.
+                        .surname(firstName == null ? null : cut(firstWord(person.getLastName()), COMPANY_NAME_MAX))
+                        .middleSurName(firstName == null ? null : companyName)
                         .mtStatusId(masterId(CrmProspectStatus.TABLECODE, CrmProspectStatus.NEW))
                         .interest(score == null ? "Prospección IA" : "Prospección IA (puntaje " + score + ")")
                         .createdBy(userId)
@@ -91,7 +99,7 @@ public class ProspectCreationServiceImpl implements ProspectCreationService {
                         .userFlg(1)
                         .name(trimmed(person.getFirstName()))
                         .surname(trimmed(person.getLastName()))
-                        .position(trimmed(person.getTitle()))
+                        .position(cut(trimmed(person.getTitle()), 200))
                         .createdBy(userId)
                         .build())
                 .contactMediumList(List.of(LeafletContactMediumRequestDTO.builder()
@@ -199,6 +207,10 @@ public class ProspectCreationServiceImpl implements ProspectCreationService {
 
     private static String trimmed(String value) {
         return blank(value) ? null : cut(value.strip(), 255);
+    }
+
+    private static String firstWord(String value) {
+        return blank(value) ? null : value.strip().split("\\s+")[0];
     }
 
     private static String cut(String value, int max) {

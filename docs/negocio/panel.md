@@ -68,6 +68,6 @@ la fecha final es anterior a la inicial o si el periodo pasa de un año. Los cr�
 
 ## Pendiente
 
-- Envíos, respuestas y rebotes del buzón real cuando TI defina el proveedor (1.11).
+- Envíos, respuestas y rebotes del buzón real de Microsoft 365 con el conector de Graph (1.11).
 - Revisar con el equipo comercial los umbrales de alerta de rebote y baja.
 - La pantalla real dentro del CRM (con la 3.3) y los permisos por rol (2.9).

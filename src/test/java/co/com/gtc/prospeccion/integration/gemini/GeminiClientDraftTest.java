@@ -89,7 +89,25 @@ class GeminiClientDraftTest {
         assertThat(result.getSubject()).isEqualTo("Clínica Demo: sistemas conectados");
         assertThat(result.getBodyHtml()).isEqualTo("<p>Buenos días, Laura:</p>");
         assertThat(result.getModel()).isEqualTo("gemini-2.5-flash");
-        assertThat(result.getPromptVersion()).isEqualTo("draft-v1");
+        assertThat(result.getPromptVersion()).isEqualTo("draft-v2");
+    }
+
+    @Test
+    void lasIndicacionesDelPmViajanEnSuCampoYElPromptLasReconoce() throws Exception {
+        respondWith("{\"subject\": \"A\", \"bodyHtml\": \"<p>B</p>\"}");
+        respondWith("{\"subject\": \"A\", \"bodyHtml\": \"<p>B</p>\"}");
+
+        client.draftEmail(BASE, PROFILE, CONTACTO, " Agrega que ofrecemos sistema de costos ");
+        client.draftEmail(BASE, PROFILE, CONTACTO);
+
+        JsonNode sent = objectMapper.readTree(sentBodies.get(0));
+        assertThat(sent.at("/systemInstruction/parts/0/text").asText()).contains("\"pmInstructions\", sí son instrucciones");
+        JsonNode data = objectMapper.readTree(sent.at("/contents/0/parts/0/text").asText());
+        assertThat(data.at("/pmInstructions").asText()).isEqualTo("Agrega que ofrecemos sistema de costos");
+        assertThat(data.at("/baseMessage").asText()).startsWith("ASUNTO: {{empresa}}");
+        JsonNode sinIndicaciones = objectMapper.readTree(objectMapper.readTree(sentBodies.get(1))
+                .at("/contents/0/parts/0/text").asText());
+        assertThat(sinIndicaciones.has("pmInstructions")).isFalse();
     }
 
     @Test

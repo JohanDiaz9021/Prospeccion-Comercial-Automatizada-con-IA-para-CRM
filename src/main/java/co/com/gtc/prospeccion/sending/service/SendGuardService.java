@@ -23,8 +23,17 @@ public interface SendGuardService {
 
     boolean isHoliday(LocalDate date);
 
-    /** DAILY_SEND_LIMIT y MIN_SPACING_SECONDS vigentes, o los valores de arranque si no están. */
+    /**
+     * Límites de hoy: DAILY_SEND_LIMIT (con el tope del calentamiento del buzón, 1.12) y MIN_SPACING_SECONDS, o los
+     * valores de arranque si la configuración no los define.
+     */
     SendSlotPlanner.Limits currentLimits();
+
+    /** Los de la configuración, sin el calentamiento. */
+    SendSlotPlanner.Limits configuredLimits();
+
+    /** Qué día del calentamiento del buzón es esa fecha (1.12), o vacío si está apagado o ya terminó. */
+    java.util.Optional<co.com.gtc.prospeccion.sending.schedule.WarmupPlan.Day> warmupOn(LocalDate date);
 
     /** Si hoy todavía caben envíos. Con DAILY_SEND_LIMIT = 0 el envío está pausado. */
     boolean hasDailyQuota(ZonedDateTime now);

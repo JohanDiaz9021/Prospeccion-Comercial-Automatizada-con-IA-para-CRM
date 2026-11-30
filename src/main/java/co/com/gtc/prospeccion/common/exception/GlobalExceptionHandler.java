@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -15,6 +16,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import co.com.gtc.prospeccion.common.constants.MessageKeys;
 import co.com.gtc.prospeccion.common.response.GeneralReponse;
 import co.com.gtc.prospeccion.multitenancy.TenantNotAllowedException;
+import co.com.gtc.prospeccion.security.AccessDeniedDetail;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Convierte las excepciones en GeneralReponse con claves lbl* (las claves están en MessageKeys).
@@ -50,7 +53,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<GeneralReponse> handleAccessDenied(AccessDeniedException e) {
+    public ResponseEntity<GeneralReponse> handleAccessDenied(AccessDeniedException e, HttpServletRequest request) {
+        // Sin esto el 403 no dice por qué: aquí queda quién llamó, sus roles y las operaciones que recibió.
+        log.warn("Acceso denegado a {} {}: {} ({})", request.getMethod(), request.getRequestURI(),
+                AccessDeniedDetail.describe(SecurityContextHolder.getContext().getAuthentication()), e.getMessage());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(GeneralReponse.error(MessageKeys.ACCESS_DENIED, null));
     }
 

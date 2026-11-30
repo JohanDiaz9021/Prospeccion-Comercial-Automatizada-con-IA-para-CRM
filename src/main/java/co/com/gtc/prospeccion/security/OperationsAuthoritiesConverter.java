@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -28,18 +30,27 @@ import org.springframework.security.oauth2.jwt.Jwt;
  */
 public class OperationsAuthoritiesConverter implements Converter<Jwt, Collection<GrantedAuthority>> {
 
+    private static final Logger log = LoggerFactory.getLogger(OperationsAuthoritiesConverter.class);
+
     static final String ROLES_CLAIM = "roles";
     static final String ROLE_PREFIX = "ROLE_";
     static final String SUPERADMIN = "SUPERADMIN";
 
     private final Map<String, Set<String>> operationsByRole;
+    /** Rol que se asume si el token no trae el claim roles (vacío = ninguno: se niega). Solo para local. */
+    private final String defaultRoleWhenMissing;
+
+    public OperationsAuthoritiesConverter(Map<String, List<String>> operationsByRole) {
+        this(operationsByRole, null);
+    }
 
     /**
      * @param operationsByRole rol (con o sin ROLE_, sin importar mayúsculas) -> operaciones
      * @throws IllegalStateException si una operación no existe (un error de escritura no debe dar ni quitar permisos
      *         en silencio)
      */
-    public OperationsAuthoritiesConverter(Map<String, List<String>> operationsByRole) {
+    public OperationsAuthoritiesConverter(Map<String, List<String>> operationsByRole, String defaultRoleWhenMissing) {
+        this.defaultRoleWhenMissing = defaultRoleWhenMissing == null ? "" : normalizeRole(defaultRoleWhenMissing);
         Map<String, Set<String>> normalized = new TreeMap<>();
         if (operationsByRole != null) {
             operationsByRole.forEach((role, operations) -> {
@@ -61,6 +72,10 @@ public class OperationsAuthoritiesConverter implements Converter<Jwt, Collection
     @Override
     public Collection<GrantedAuthority> convert(Jwt jwt) {
         List<String> roles = jwt.getClaimAsStringList(ROLES_CLAIM);
+        if ((roles == null || roles.isEmpty()) && !defaultRoleWhenMissing.isEmpty()) {
+            // El login del CRM (msa-security) entrega un token sin roles; solo Sueco Auth los trae. En local se asume este.
+            roles = List.of(defaultRoleWhenMissing);
+        }
         Set<String> authorities = new LinkedHashSet<>();
         Set<String> operations = new LinkedHashSet<>();
         for (String raw : roles == null ? List.<String>of() : roles) {
@@ -74,6 +89,11 @@ public class OperationsAuthoritiesConverter implements Converter<Jwt, Collection
             } else {
                 operations.addAll(operationsByRole.getOrDefault(role, Set.of()));
             }
+        }
+        if (operations.isEmpty()) {
+            // Sin esto, el 403 no dice por qué: el rol del usuario no está en la tabla de roles del módulo.
+            log.warn("El usuario no tiene operaciones de Prospección IA: sus roles son {} y la tabla solo conoce {}",
+                    roles, operationsByRole.keySet());
         }
         if (!operations.isEmpty()) {
             operations.add(ProspeccionOperations.VER);

@@ -35,6 +35,7 @@ import co.com.gtc.prospeccion.sending.repository.SendQueueRepository;
 import co.com.gtc.prospeccion.sending.schedule.ColombianHolidays;
 import co.com.gtc.prospeccion.sending.schedule.Ley2300Calendar;
 import co.com.gtc.prospeccion.sending.schedule.SendSlotPlanner;
+import co.com.gtc.prospeccion.sending.schedule.WarmupPlan;
 import co.com.gtc.prospeccion.sending.service.SendGuardService;
 import co.com.gtc.prospeccion.sending.service.SendQueueService;
 import co.com.gtc.prospeccion.tenantconfig.entities.TenantConfigET;
@@ -177,6 +178,7 @@ public class SendQueueServiceImpl implements SendQueueService {
     public SendingStatusDTO status() {
         ZonedDateTime now = ZonedDateTime.now(clock).withZoneSameInstant(calendar.zone());
         SendSlotPlanner.Limits limits = guard.currentLimits();
+        Optional<WarmupPlan.Day> warmup = guard.warmupOn(now.toLocalDate());
         TenantConfigET config = configRepository.findFirstByFlgActiveTrueOrderByIdDesc().orElse(null);
         boolean fromConfig = config != null && config.getDailySendLimit() != null && config.getMinSpacingSeconds() != null;
 
@@ -204,7 +206,10 @@ public class SendQueueServiceImpl implements SendQueueService {
                 byStatus.getOrDefault(SendQueueStatus.FAILED, 0L),
                 byStatus.getOrDefault(SendQueueStatus.CANCELLED, 0L),
                 next,
-                properties.getMailbox().getProvider());
+                properties.getMailbox().getProvider(),
+                warmup.map(WarmupPlan.Day::day).orElse(null),
+                warmup.map(WarmupPlan.Day::totalDays).orElse(null),
+                guard.configuredLimits().dailyLimit());
     }
 
     private MasterTableET status(String code) {

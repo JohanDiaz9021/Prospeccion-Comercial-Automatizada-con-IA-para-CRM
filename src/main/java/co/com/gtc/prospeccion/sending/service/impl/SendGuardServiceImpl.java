@@ -12,6 +12,7 @@ import co.com.gtc.prospeccion.common.constants.MasterTableCodes.SendQueueStatus;
 import co.com.gtc.prospeccion.sending.repository.SendQueueRepository;
 import co.com.gtc.prospeccion.sending.schedule.Ley2300Calendar;
 import co.com.gtc.prospeccion.sending.schedule.SendSlotPlanner;
+import co.com.gtc.prospeccion.sending.schedule.WarmupPlan;
 import co.com.gtc.prospeccion.sending.service.SendGuardService;
 import co.com.gtc.prospeccion.suppression.service.SuppressionService;
 import co.com.gtc.prospeccion.tenantconfig.entities.TenantConfigET;
@@ -33,9 +34,11 @@ public class SendGuardServiceImpl implements SendGuardService {
     private final SendQueueRepository queueRepository;
     private final TenantConfigRepository configRepository;
     private final SuppressionService suppressionService;
+    private final WarmupPlan warmup;
 
     public SendGuardServiceImpl(Ley2300Calendar calendar, SendQueueRepository queueRepository,
-            TenantConfigRepository configRepository, SuppressionService suppressionService) {
+            TenantConfigRepository configRepository, SuppressionService suppressionService, WarmupPlan warmup) {
+        this.warmup = warmup;
         this.calendar = calendar;
         this.queueRepository = queueRepository;
         this.configRepository = configRepository;
@@ -54,6 +57,14 @@ public class SendGuardServiceImpl implements SendGuardService {
 
     @Override
     public SendSlotPlanner.Limits currentLimits() {
+        SendSlotPlanner.Limits configured = configuredLimits();
+        // 1.12: durante el calentamiento, el límite de hoy es el del escalón (sin pasar de lo configurado).
+        LocalDate today = LocalDate.now(calendar.zone());
+        return new SendSlotPlanner.Limits(warmup.limitOn(today, configured.dailyLimit()), configured.spacingSeconds());
+    }
+
+    @Override
+    public SendSlotPlanner.Limits configuredLimits() {
         TenantConfigET config = configRepository.findFirstByFlgActiveTrueOrderByIdDesc().orElse(null);
         Integer daily = config == null ? null : config.getDailySendLimit();
         Integer spacing = config == null ? null : config.getMinSpacingSeconds();
@@ -65,8 +76,14 @@ public class SendGuardServiceImpl implements SendGuardService {
     /** Al despachar solo cuentan los ya enviados hoy: los que están en cola son justamente los que van a salir. */
     @Override
     public boolean hasDailyQuota(ZonedDateTime now) {
-        int limit = currentLimits().dailyLimit();
-        return limit > 0 && countOn(now.withZoneSameInstant(calendar.zone()).toLocalDate(), SENT) < limit;
+        LocalDate date = now.withZoneSameInstant(calendar.zone()).toLocalDate();
+        int limit = warmup.limitOn(date, configuredLimits().dailyLimit());
+        return limit > 0 && countOn(date, SENT) < limit;
+    }
+
+    @Override
+    public java.util.Optional<WarmupPlan.Day> warmupOn(LocalDate date) {
+        return warmup.dayOn(date);
     }
 
     @Override
@@ -76,14 +93,18 @@ public class SendGuardServiceImpl implements SendGuardService {
 
     @Override
     public LocalDateTime nextAllowedSlotUtc(ZonedDateTime now) {
-        ZonedDateTime slot = SendSlotPlanner.next(calendar, now, lastScheduled(), currentLimits(), this::scheduledOn);
+        SendSlotPlanner.Limits configured = configuredLimits();
+        ZonedDateTime slot = SendSlotPlanner.next(calendar, now, lastScheduled(), configured, this::scheduledOn,
+                date -> warmup.limitOn(date, configured.dailyLimit()));
         return toUtc(slot);
     }
 
     @Override
     public List<ZonedDateTime> previewSlots(ZonedDateTime from, int count) {
         int n = Math.max(1, Math.min(count, MAX_PREVIEW));
-        return SendSlotPlanner.plan(calendar, from, lastScheduled(), currentLimits(), this::scheduledOn, n);
+        SendSlotPlanner.Limits configured = configuredLimits();
+        return SendSlotPlanner.plan(calendar, from, lastScheduled(), configured, this::scheduledOn,
+                date -> warmup.limitOn(date, configured.dailyLimit()), n);
     }
 
     @Override

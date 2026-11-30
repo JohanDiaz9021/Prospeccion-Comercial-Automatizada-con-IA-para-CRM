@@ -154,11 +154,42 @@ public class ProspectSearchServiceImpl implements ProspectSearchService {
         for (ApolloSeenET s : seen) {
             Map<String, String> data = s.getPmLeafletContactId() == null ? Map.of()
                     : evidence.getOrDefault(s.getPmLeafletContactId(), Map.of());
-            results.add(new SearchResultResponseDTO(s.getResult(), s.getScore(), s.getPmLeafletContactId(),
-                    data.get(EvidenceFields.FIRST_NAME), data.get(EvidenceFields.TITLE),
-                    data.get(EvidenceFields.ORGANIZATION_NAME)));
+            ApolloSearchPersonDTO candidate = candidate(s);
+            if (candidate != null) {
+                results.add(new SearchResultResponseDTO(s.getId(), s.getResult(), s.getScore(), null,
+                        candidate.getFirstName(), candidate.getLastNameObfuscated(), candidate.getTitle(),
+                        candidate.getOrganization() == null ? null : candidate.getOrganization().getName(),
+                        candidate.getHasEmail()));
+                continue;
+            }
+            results.add(new SearchResultResponseDTO(s.getId(), s.getResult(), s.getScore(), s.getPmLeafletContactId(),
+                    data.get(EvidenceFields.FIRST_NAME), null, data.get(EvidenceFields.TITLE),
+                    data.get(EvidenceFields.ORGANIZATION_NAME), null));
         }
         return results;
+    }
+
+    /** Lo que trajo Apollo de una persona que el PM aún no decide (null si no hay). */
+    private ApolloSearchPersonDTO candidate(ApolloSeenET s) {
+        if (s.getCandidateJson() == null || s.getCandidateJson().isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(s.getCandidateJson(), ApolloSearchPersonDTO.class);
+        } catch (JsonProcessingException e) {
+            log.warn("Persona {} con datos de Apollo ilegibles", s.getId());
+            return null;
+        }
+    }
+
+    @Override
+    public SearchPipeline.UnlockResult unlock(Integer seenId) {
+        return pipeline.unlock(seenId, currentUserProvider.getCurrentUser().getId());
+    }
+
+    @Override
+    public void discard(Integer seenId) {
+        pipeline.discard(seenId);
     }
 
     @Override

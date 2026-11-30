@@ -2,8 +2,9 @@
 # Se carga con: . "$PSScriptRoot\comun.ps1"   (antes, el que la carga puede definir $CrearTablas y $Offline).
 #
 # Base de datos: si el .env trae SPRING_DATASOURCE_URL (base de desarrollo del CRM), security, params y
-# cotizaciones la usan y se ven los datos reales; si no, usan la MySQL local de Docker. msa-prospeccion siempre usa
-# la local: sus tablas la_* no existen en la de desarrollo. Solo desarrollo.
+# cotizaciones la usan y se ven los datos reales; si no, usan la MySQL local de Docker. msa-prospeccion también usa la
+# de desarrollo (sus tablas la_* ya se crearon ahí); con PROSPECCION_BASE=local en el .env usa la local de Docker.
+# Solo desarrollo.
 
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -119,6 +120,15 @@ $servicios = @(
         # Eureka solo si está corriendo: así el servicio también arranca solo, para el mini front.
         $vars = @{ SPRING_PROFILES_ACTIVE = "local"; EUREKA_URL = $eureka
                    EUREKA_CLIENT_ENABLED = $(if (Test-Puerto 8761) { "true" } else { "false" }) }
+        # Con base de desarrollo, el tenant local de msa-prospeccion apunta a ella (mismo usuario que cotizaciones).
+        if ($baseRemota -and $envRepo.PROSPECCION_BASE -ne "local") {
+            $datos = Get-BaseDatos "QUOTE"
+            $vars.PROSPECCION_LOCALTENANT_URL = $datos.SPRING_DATASOURCE_URL
+            $vars.PROSPECCION_LOCALTENANT_USERNAME = $datos.SPRING_DATASOURCE_USERNAME
+            $vars.PROSPECCION_LOCALTENANT_PASSWORD = $datos.SPRING_DATASOURCE_PASSWORD
+            # Pruebas: crea el prospecto directo en pm_* (msa-cotizaciones falla con sy_datetable de desarrollo).
+            $vars.PROSPECCION_CRM_DIRECT_WRITE = "true"
+        }
         # Sin GEMINI_API_KEY se usa el Gemini simulado (tools\mini-front\gemini_simulado.py, puerto 8771).
         if (-not $envRepo.GEMINI_API_KEY) {
             $vars.GEMINI_BASE_URL = "http://127.0.0.1:$puertoGeminiSimulado/v1beta"

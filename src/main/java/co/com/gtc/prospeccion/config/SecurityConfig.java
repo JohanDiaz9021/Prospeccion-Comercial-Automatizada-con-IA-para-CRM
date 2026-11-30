@@ -50,7 +50,8 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter(
-                                properties.getSecurity().getOperationsByRole())))
+                                properties.getSecurity().getOperationsByRole(),
+                                properties.getSecurity().getDefaultRoleWhenMissing())))
                         .authenticationEntryPoint(responseWriter.authenticationEntryPoint())
                         .accessDeniedHandler(responseWriter.accessDeniedHandler()))
                 .exceptionHandling(e -> e
@@ -68,9 +69,11 @@ public class SecurityConfig {
      * Tarea 2.9: los roles del claim "roles" quedan como ROLE_<rol> y sus operaciones del módulo como OP_<operación>
      * (ver {@link OperationsAuthoritiesConverter}). Cada endpoint exige la suya con @PreAuthorize.
      */
-    static JwtAuthenticationConverter jwtAuthenticationConverter(Map<String, List<String>> operationsByRole) {
+    static JwtAuthenticationConverter jwtAuthenticationConverter(Map<String, List<String>> operationsByRole,
+            String defaultRoleWhenMissing) {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(new OperationsAuthoritiesConverter(operationsByRole));
+        converter.setJwtGrantedAuthoritiesConverter(
+                new OperationsAuthoritiesConverter(operationsByRole, defaultRoleWhenMissing));
         return converter;
     }
 }

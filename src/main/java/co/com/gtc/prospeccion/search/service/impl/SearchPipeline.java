@@ -19,6 +19,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import co.com.gtc.prospeccion.common.constants.MasterTableCodes.SearchRunStatus;
+import co.com.gtc.prospeccion.common.constants.MessageKeys;
+import co.com.gtc.prospeccion.common.exception.ConflictException;
+import co.com.gtc.prospeccion.common.exception.NotFoundException;
 import co.com.gtc.prospeccion.common.util.DateTableResolver;
 import co.com.gtc.prospeccion.config.PropertiesConfig.ProspeccionProperties;
 import co.com.gtc.prospeccion.config.SearchExecutorConfig;
@@ -55,8 +58,8 @@ import co.com.gtc.prospeccion.tenantconfig.repository.TenantConfigRepository;
  * <ol>
  * <li><b>Apollo</b> (0 créditos): recorre páginas hasta juntar {@code prospeccion.search.max-new-per-run} personas que
  * nunca se habían visto (la_apolloseen). Competidores y empresas excluidas a mano ni se buscan.</li>
- * <li><b>Calificación</b> con Gemini (3.5): las que no alcanzan el umbral quedan DESCARTADO_IA y no gastan
- * créditos.</li>
+ * <li><b>Calificación</b> con Gemini (3.5), solo si {@code prospeccion.search.qualification-enabled}: las que no
+ * alcanzan el umbral quedan DESCARTADO_IA y no gastan créditos. Apagada (por defecto), todas pasan sin puntaje.</li>
  * <li><b>Correo</b> (4.1, gasta créditos con los topes de la 4.2).</li>
  * <li><b>Exclusiones</b> con el correo: bajas, colaboradores, competidores y empresas o contactos ya prospectados.</li>
  * <li><b>Contacto</b> en el CRM con su evidencia y <b>borrador</b> (4.3) en la bandeja (5.1). El único paso humano es
@@ -165,9 +168,7 @@ public class SearchPipeline {
     }
 
     private Summary process(SearchRunET run, Integer userId) {
-        TenantConfigET config = configRepository.findById(run.getTenantConfigId())
-                .orElseThrow(() -> new IllegalStateException("No existe la configuración " + run.getTenantConfigId()));
-        ProfileExclusions lists = ProfileExclusions.from(config.getProfileOfInterest(), objectMapper);
+        ProfileExclusions lists = exclusionsOf(run);
         ApolloPeopleSearchRequest request = SearchFilterRules.toApollo(SearchFilterRules.clean(readFilters(run)),
                 lists.notToSearch());
 
@@ -179,7 +180,17 @@ public class SearchPipeline {
             return new Summary(collected.totalEntries(), 0, 0, 0, 0, null);
         }
 
-        List<GeminiQualificationResult> scores = qualificationService.qualify(collected.people(), request);
+        if (properties.getSearch().isManualUnlock()) {
+            // El PM decide a quién desbloquear: aquí no se gasta ningún crédito.
+            for (ApolloSearchPersonDTO person : collected.people()) {
+                savePending(person, run.getId(), userId);
+            }
+            return new Summary(collected.totalEntries(), collected.people().size(), 0, 0, 0, null);
+        }
+
+        List<GeminiQualificationResult> scores = properties.getSearch().isQualificationEnabled()
+                ? qualificationService.qualify(collected.people(), request)
+                : collected.people().stream().map(p -> notScored()).toList();
         CreditContext credits = CreditContext.forSearchRun(run.getId(), userId);
         int qualified = 0;
         int created = 0;
@@ -196,18 +207,17 @@ public class SearchPipeline {
                 continue;
             }
             if (!Boolean.TRUE.equals(score.getQualified())) {
-                markSeen(person.getId(), ApolloSeenET.RESULT_DISCARDED_AI, score.getScore(), run.getId(), null, userId);
+                markSeen(null, person.getId(), ApolloSeenET.RESULT_DISCARDED_AI, score.getScore(), run.getId(), null,
+                        userId);
                 continue;
             }
             qualified++;
 
-            EmailDiscoveryResult found;
+            Outcome outcome;
             try {
-                found = emailDiscoveryService.discover(person.getId(), credits);
+                outcome = processPerson(null, person.getId(), score, run, credits, lists, userId);
             } catch (CreditLimitExceededException e) {
-                stopReason = "Se alcanzó el tope de créditos de %s (%s): se detuvo aquí y las personas que faltaron se toman en la siguiente ejecución."
-                        .formatted(e.getProvider(), e.getScope() == CreditLimitExceededException.Scope.MONTHLY
-                                ? "del mes" : "por búsqueda");
+                stopReason = creditStop(e) + ": se detuvo aquí y las personas que faltaron se toman en la siguiente ejecución.";
                 qualified--;
                 break;
             } catch (ApolloException.RateLimited e) {
@@ -215,38 +225,14 @@ public class SearchPipeline {
                 qualified--;
                 break;
             }
-
-            if (found.getOutcome() != EmailDiscoveryResult.Outcome.FOUND) {
-                String result = found.getOutcome() == EmailDiscoveryResult.Outcome.OPTED_OUT
-                        ? ApolloSeenET.RESULT_EXCLUDED : ApolloSeenET.RESULT_NO_EMAIL;
-                markSeen(person.getId(), result, score.getScore(), run.getId(), null, userId);
-                continue;
+            if (outcome.contactId() != null) {
+                created++;
             }
-            EmailDiscoveryResult accepted = found;
-            String companyDomain = found.getPerson() == null || found.getPerson().getOrganization() == null ? null
-                    : found.getPerson().getOrganization().getPrimaryDomain();
-            Optional<Reason> excluded = exclusionService.exclusionReason(found.getEmail(), companyDomain, lists);
-            if (excluded.isPresent()) {
-                log.debug("Búsqueda {}: una persona excluida ({})", run.getId(), excluded.get());
-                markSeen(person.getId(), ApolloSeenET.RESULT_EXCLUDED, score.getScore(), run.getId(), null, userId);
-                continue;
-            }
-
-            Integer contactId = transactionTemplate.execute(tx -> {
-                Integer id = prospectCreationService.createProspect(accepted, score, run.getId(),
-                        run.getPmListContactId(), userId);
-                markSeen(person.getId(), ApolloSeenET.RESULT_CREATED, score.getScore(), run.getId(), id, userId);
-                return id;
-            });
-            created++;
-            try {
-                draftService.generate(contactId, userId);
+            if (outcome.drafted()) {
                 drafted++;
-            } catch (RuntimeException e) {
-                // El contacto ya existe: el borrador se puede volver a pedir desde la bandeja.
-                log.warn("Búsqueda {}: el contacto {} quedó sin borrador ({})", run.getId(), contactId,
-                        e.getClass().getSimpleName());
-                draftErrors.add(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            }
+            if (outcome.draftError() != null) {
+                draftErrors.add(outcome.draftError());
             }
         }
 
@@ -263,6 +249,137 @@ public class SearchPipeline {
         }
         return new Summary(collected.totalEntries(), collected.people().size(), qualified, created, drafted,
                 notes.isEmpty() ? null : String.join(" ", notes));
+    }
+
+    /** Lo que pasó al desbloquear a una persona. */
+    record Outcome(String result, Integer contactId, boolean drafted, String draftError) {
+    }
+
+    /** Respuesta de "Desbloquear" para el PM. */
+    public record UnlockResult(Integer id, String result, Integer pmLeafletContactId, boolean drafted,
+            String message) {
+    }
+
+    /**
+     * El PM desbloquea a una persona PENDIENTE: consigue el correo (gasta créditos con los topes de la 4.2), revisa las
+     * exclusiones, crea el contacto y deja el borrador en Por Aprobar.
+     */
+    public UnlockResult unlock(Integer seenId, Integer userId) {
+        ApolloSeenET row = pendingRow(seenId);
+        if (!searchRunDAO.changeSeenResult(seenId, ApolloSeenET.RESULT_PENDING, ApolloSeenET.RESULT_UNLOCKING)) {
+            throw new ConflictException(MessageKeys.CONFLICT, "Esta persona ya se está desbloqueando o ya se decidió.");
+        }
+        SearchRunET run = searchRunDAO.findById(row.getSearchRunId())
+                .orElseThrow(() -> new IllegalStateException("No existe la búsqueda " + row.getSearchRunId()));
+        Outcome outcome;
+        try {
+            outcome = processPerson(row, row.getProviderId(), notScored(), run,
+                    CreditContext.forSearchRun(run.getId(), userId), exclusionsOf(run), userId);
+        } catch (CreditLimitExceededException e) {
+            searchRunDAO.changeSeenResult(seenId, ApolloSeenET.RESULT_UNLOCKING, ApolloSeenET.RESULT_PENDING);
+            throw new ConflictException(MessageKeys.CONFLICT, creditStop(e) + ". La persona sigue pendiente.");
+        } catch (RuntimeException e) {
+            // Apollo sin cupo, falla de red...: la persona vuelve a quedar pendiente para intentarlo otra vez.
+            searchRunDAO.changeSeenResult(seenId, ApolloSeenET.RESULT_UNLOCKING, ApolloSeenET.RESULT_PENDING);
+            throw e;
+        }
+        String message = switch (outcome.result()) {
+            case ApolloSeenET.RESULT_CREATED -> outcome.drafted()
+                    ? "Contacto creado. El correo está en Por Aprobar."
+                    : "Contacto creado, pero quedó sin borrador: " + outcome.draftError();
+            case ApolloSeenET.RESULT_NO_EMAIL -> "Apollo no tiene un correo de trabajo verificado para esta persona.";
+            default -> "No se creó: la persona o su empresa está en las exclusiones (bajas, competidores, colaboradores o ya está en el CRM).";
+        };
+        return new UnlockResult(seenId, outcome.result(), outcome.contactId(), outcome.drafted(), message);
+    }
+
+    /** El PM decide no desbloquear a una persona PENDIENTE (no gasta créditos y no vuelve a aparecer). */
+    public void discard(Integer seenId) {
+        pendingRow(seenId);
+        if (!searchRunDAO.changeSeenResult(seenId, ApolloSeenET.RESULT_PENDING, ApolloSeenET.RESULT_DISCARDED_PM)) {
+            throw new ConflictException(MessageKeys.CONFLICT, "Esta persona ya se está desbloqueando o ya se decidió.");
+        }
+    }
+
+    private ApolloSeenET pendingRow(Integer seenId) {
+        ApolloSeenET row = searchRunDAO.findSeenById(seenId)
+                .orElseThrow(() -> new NotFoundException(MessageKeys.NOT_FOUND, "No existe la persona " + seenId));
+        if (!ApolloSeenET.RESULT_PENDING.equals(row.getResult())) {
+            throw new ConflictException(MessageKeys.CONFLICT, "Esta persona ya se está desbloqueando o ya se decidió.");
+        }
+        return row;
+    }
+
+    /** Correo, exclusiones, contacto y borrador de una persona. Lanza los topes de créditos y el cupo de Apollo. */
+    Outcome processPerson(ApolloSeenET row, String providerId, GeminiQualificationResult score, SearchRunET run,
+            CreditContext credits, ProfileExclusions lists, Integer userId) {
+        EmailDiscoveryResult found = emailDiscoveryService.discover(providerId, credits);
+        if (found.getOutcome() != EmailDiscoveryResult.Outcome.FOUND) {
+            String result = found.getOutcome() == EmailDiscoveryResult.Outcome.OPTED_OUT
+                    ? ApolloSeenET.RESULT_EXCLUDED : ApolloSeenET.RESULT_NO_EMAIL;
+            markSeen(row, providerId, result, score.getScore(), run.getId(), null, userId);
+            return new Outcome(result, null, false, null);
+        }
+        String companyDomain = found.getPerson() == null || found.getPerson().getOrganization() == null ? null
+                : found.getPerson().getOrganization().getPrimaryDomain();
+        Optional<Reason> excluded = exclusionService.exclusionReason(found.getEmail(), companyDomain, lists);
+        if (excluded.isPresent()) {
+            log.debug("Búsqueda {}: una persona excluida ({})", run.getId(), excluded.get());
+            markSeen(row, providerId, ApolloSeenET.RESULT_EXCLUDED, score.getScore(), run.getId(), null, userId);
+            return new Outcome(ApolloSeenET.RESULT_EXCLUDED, null, false, null);
+        }
+
+        Integer contactId = transactionTemplate.execute(tx -> {
+            Integer id = prospectCreationService.createProspect(found, score, run.getId(), run.getPmListContactId(),
+                    userId);
+            markSeen(row, providerId, ApolloSeenET.RESULT_CREATED, score.getScore(), run.getId(), id, userId);
+            return id;
+        });
+        try {
+            draftService.generate(contactId, userId);
+            return new Outcome(ApolloSeenET.RESULT_CREATED, contactId, true, null);
+        } catch (RuntimeException e) {
+            // El contacto ya existe: el borrador se puede volver a pedir desde la bandeja.
+            log.warn("Búsqueda {}: el contacto {} quedó sin borrador ({})", run.getId(), contactId,
+                    e.getClass().getSimpleName());
+            return new Outcome(ApolloSeenET.RESULT_CREATED, contactId, false,
+                    e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+        }
+    }
+
+    private ProfileExclusions exclusionsOf(SearchRunET run) {
+        TenantConfigET config = configRepository.findById(run.getTenantConfigId())
+                .orElseThrow(() -> new IllegalStateException("No existe la configuración " + run.getTenantConfigId()));
+        return ProfileExclusions.from(config.getProfileOfInterest(), objectMapper);
+    }
+
+    private static String creditStop(CreditLimitExceededException e) {
+        return "Se alcanzó el tope de créditos de %s (%s)".formatted(e.getProvider(),
+                e.getScope() == CreditLimitExceededException.Scope.MONTHLY ? "del mes" : "por búsqueda");
+    }
+
+    private void savePending(ApolloSearchPersonDTO person, Integer searchRunId, Integer userId) {
+        ApolloSeenET seen = new ApolloSeenET();
+        seen.setProviderId(person.getId());
+        seen.setResult(ApolloSeenET.RESULT_PENDING);
+        seen.setSearchRunId(searchRunId);
+        try {
+            seen.setCandidateJson(objectMapper.writeValueAsString(person));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("No se pudo guardar la persona de Apollo", e);
+        }
+        seen.setCreatedBy(userRepository.getReferenceById(userId));
+        seen.setCreatedDate(dateTableResolver.today());
+        try {
+            searchRunDAO.saveSeen(seen);
+        } catch (DataIntegrityViolationException e) {
+            log.debug("Persona de Apollo ya registrada por otra búsqueda");
+        }
+    }
+
+    /** Calificación apagada: la persona pasa sin puntaje (el PM ya eligió sector y cargo al buscar). */
+    private static GeminiQualificationResult notScored() {
+        return GeminiQualificationResult.builder().qualified(true).build();
     }
 
     /**
@@ -297,8 +414,19 @@ public class SearchPipeline {
         return new Collected(total, fresh);
     }
 
-    private void markSeen(String providerId, String result, Integer score, Integer searchRunId, Integer contactId,
-            Integer userId) {
+    /** Registra el resultado: en una fila nueva o, al desbloquear, en la fila PENDIENTE de la persona. */
+    private void markSeen(ApolloSeenET row, String providerId, String result, Integer score, Integer searchRunId,
+            Integer contactId, Integer userId) {
+        if (row != null) {
+            row.setResult(result);
+            row.setScore(score);
+            row.setPmLeafletContactId(contactId);
+            row.setCandidateJson(null);
+            row.setLastUpdatedBy(userRepository.getReferenceById(userId));
+            row.setLastUpdatedDate(dateTableResolver.today());
+            searchRunDAO.saveSeen(row);
+            return;
+        }
         ApolloSeenET seen = new ApolloSeenET();
         seen.setProviderId(providerId);
         seen.setResult(result);

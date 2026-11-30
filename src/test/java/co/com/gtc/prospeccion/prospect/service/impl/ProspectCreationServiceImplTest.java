@@ -87,7 +87,10 @@ class ProspectCreationServiceImplTest {
         ArgumentCaptor<FullProspectRequestDTO> request = ArgumentCaptor.forClass(FullProspectRequestDTO.class);
         verify(crm).createProspect(request.capture(), eq(5));
         FullProspectRequestDTO r = request.getValue();
-        assertThat(r.getLeaflet().getFirstName()).isEqualTo("Clínica Andina (Simulada)");
+        // "Empresa o Persona" en el CRM: nombre, apellido y empresa.
+        assertThat(r.getLeaflet().getFirstName()).isEqualTo("Laura");
+        assertThat(r.getLeaflet().getSurname()).isEqualTo("Gómez");
+        assertThat(r.getLeaflet().getMiddleSurName()).isEqualTo("Clínica Andina (Simulada)");
         assertThat(r.getLeaflet().getInterest()).isEqualTo("Prospección IA (puntaje 88)");
         assertThat(r.getContact().getName()).isEqualTo("Laura");
         assertThat(r.getContact().getSurname()).isEqualTo("Gómez");

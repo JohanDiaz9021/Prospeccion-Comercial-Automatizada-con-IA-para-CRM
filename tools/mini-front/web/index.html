@@ -19,21 +19,28 @@
   </header>
 
   <main>
-    <nav class="tabs" role="tablist">
-      <button role="tab" class="tab activa" data-panel="panel-resumen" aria-selected="true"><span class="icono">dashboard</span>Resumen</button>
+    <!-- Lo que hace una persona: buscar y aprobar. Todo lo demás es automático o de prueba. -->
+    <nav class="tabs" role="tablist" aria-label="Prospección IA">
+      <button role="tab" class="tab activa" data-panel="panel-busqueda" aria-selected="true"><span class="icono">travel_explore</span>Buscar</button>
+      <button role="tab" class="tab" data-panel="panel-bandeja" aria-selected="false"><span class="icono">inbox</span>Por Aprobar</button>
+      <span class="tabs-espacio"></span>
+      <button role="tab" class="tab secundaria" data-panel="panel-config" aria-selected="false" title="Configuración"><span class="icono">settings</span>Configuración</button>
+      <!-- Solo para desarrollo: se ve abriendo el mini front con ?herramientas en la dirección. -->
+      <button type="button" class="tab-herramientas oculto" id="mostrar-herramientas" aria-expanded="false" aria-controls="herramientas">
+        <span class="icono">build</span>Herramientas<span class="icono flecha">expand_more</span></button>
+    </nav>
+    <nav class="tabs herramientas oculto" id="herramientas" role="tablist" aria-label="Herramientas de prueba">
+      <button role="tab" class="tab" data-panel="panel-resumen" aria-selected="false"><span class="icono">dashboard</span>Resumen</button>
       <button role="tab" class="tab" data-panel="panel-panel" aria-selected="false"><span class="icono">monitoring</span>Panel</button>
-      <button role="tab" class="tab" data-panel="panel-busqueda" aria-selected="false"><span class="icono">travel_explore</span>Búsqueda y Campañas</button>
-      <button role="tab" class="tab" data-panel="panel-config" aria-selected="false"><span class="icono">settings</span>Configuración</button>
+      <button role="tab" class="tab" data-panel="panel-creditos" aria-selected="false"><span class="icono">toll</span>Créditos</button>
+      <button role="tab" class="tab" data-panel="panel-cola" aria-selected="false"><span class="icono">schedule_send</span>Cola de Envío</button>
       <button role="tab" class="tab" data-panel="panel-calificar" aria-selected="false"><span class="icono">grading</span>Probar Calificación</button>
       <button role="tab" class="tab" data-panel="panel-redactar" aria-selected="false"><span class="icono">edit_note</span>Probar Redacción</button>
       <button role="tab" class="tab" data-panel="panel-correo" aria-selected="false"><span class="icono">alternate_email</span>Probar Correo</button>
-      <button role="tab" class="tab" data-panel="panel-bandeja" aria-selected="false"><span class="icono">inbox</span>Bandeja de Borradores</button>
-      <button role="tab" class="tab" data-panel="panel-creditos" aria-selected="false"><span class="icono">toll</span>Créditos</button>
-      <button role="tab" class="tab" data-panel="panel-cola" aria-selected="false"><span class="icono">schedule_send</span>Cola de Envío</button>
     </nav>
 
     <!-- ================= Resumen ================= -->
-    <section id="panel-resumen" class="panel" role="tabpanel">
+    <section id="panel-resumen" class="panel oculto" role="tabpanel">
       <div class="titulo-panel">
         <div>
           <h1>Lo que ya Hace Prospección IA</h1>
@@ -140,34 +147,39 @@
     </section>
 
     <!-- ================= Búsqueda y campañas (3.2) ================= -->
-    <section id="panel-busqueda" class="panel oculto" role="tabpanel">
+    <section id="panel-busqueda" class="panel" role="tabpanel">
       <div class="titulo-panel">
         <div>
-          <h1>Búsqueda y Campañas</h1>
-          <p class="descripcion">Escriba a quién busca. Gemini lo convierte en filtros de Apollo y la búsqueda hace el resto sola: descarta lo ya visto, califica, consigue el correo, crea el contacto y deja el borrador en la bandeja. Lo único humano es aprobar el correo.</p>
+          <h1>Buscar</h1>
+          <p class="descripcion">Elija el cargo, el sector y la ciudad. La búsqueda trae personas nuevas de Apollo sin gastar créditos; usted elige a quién desbloquear y su correo queda en Por Aprobar.</p>
         </div>
+        <button type="button" class="btn secondary" id="abrir-lateral-ia" aria-expanded="false" aria-controls="lateral-ia"><span class="icono">auto_awesome</span>Ayuda con IA</button>
       </div>
 
       <div id="aviso-apollo-simulado" class="alert oculto"></div>
 
-      <div class="tarjeta">
-        <div class="tarjeta-cabeza"><h2>1. ¿A Quién Busca?</h2><span class="label" data-gemini></span></div>
+      <!-- Opcional: Gemini convierte una frase en filtros. Se abre desde "Ayuda con IA". -->
+      <div class="lateral-fondo oculto" id="lateral-fondo"></div>
+      <aside class="lateral oculto" id="lateral-ia" role="dialog" aria-modal="true" aria-labelledby="titulo-lateral-ia">
+        <div class="tarjeta-cabeza"><h2 id="titulo-lateral-ia">¿A Quién Busca?</h2><span class="label" data-gemini></span>
+          <button type="button" class="btn tertiary cerrar-lateral" id="cerrar-lateral-ia" aria-label="Cerrar"><span class="icono">close</span></button></div>
+        <p class="ayuda">Escríbalo con sus palabras y la IA llena los filtros por usted.</p>
         <label class="campo"><span class="campo-etiqueta">Búsqueda en Lenguaje Natural <span class="obligatorio">*</span>
             <span class="field-info" data-info="Diga el cargo, el sector, la ciudad o el tamaño de la empresa. Gemini propone los filtros y usted los revisa antes de buscar."></span></span>
           <textarea id="frase-busqueda" rows="2" maxlength="1000" placeholder="Ej.: gerentes de TI de clínicas medianas en Bogotá que usen SAP"></textarea>
           <small><span id="contador-frase">0</span> de 1.000 caracteres</small>
         </label>
         <div class="barra-acciones" style="margin-top: var(--m)">
-          <div class="grupo-botones">
-            <button type="button" class="btn primary" id="interpretar"><span class="icono">auto_awesome</span>Convertir en Filtros</button>
-            <button type="button" class="btn secondary" id="ejemplo-busqueda"><span class="icono">lightbulb</span>Usar un Ejemplo</button>
+          <div class="grupo-botones apiladas">
+            <button type="button" class="btn primary" id="buscar-un-paso"><span class="icono">bolt</span>Interpretar y Buscar</button>
           </div>
         </div>
+        <p class="ayuda" style="margin-top: var(--s)">Gemini llena los filtros con lo que escribió y la búsqueda se ejecuta. Traer personas no gasta créditos: solo desbloquear.</p>
         <div id="aviso-interpretar" class="alert oculto" role="status" style="margin-top: var(--m)"></div>
-      </div>
+      </aside>
 
       <div class="tarjeta">
-        <div class="tarjeta-cabeza"><h2>2. Revise los Filtros de Apollo</h2><span class="label success">0 Créditos</span></div>
+        <div class="tarjeta-cabeza"><h2>Filtros de Búsqueda</h2><span class="label success">0 Créditos</span></div>
         <div class="fila-campos">
           <label class="campo ancho-40"><span class="campo-etiqueta">Cargos
               <span class="field-info" data-info="Uno por línea, en español y en inglés. Basta con que la persona tenga uno de ellos."></span></span>
@@ -175,9 +187,12 @@
           <label class="campo ancho-40"><span class="campo-etiqueta">Ubicación de la Empresa
               <span class="field-info" data-info="Una por línea, como las escribe Apollo: Bogota, Colombia. Si queda vacía se busca en Colombia."></span></span>
             <textarea id="f-ubicaciones" rows="5" placeholder="Bogota, Colombia"></textarea></label>
+        </div>
+        <div class="fila-campos" style="margin-top: var(--m)">
           <label class="campo ancho-40"><span class="campo-etiqueta">Sectores
-              <span class="field-info" data-info="Uno por línea, con el nombre de Apollo en inglés y minúsculas: hospital &amp; health care."></span></span>
-            <textarea id="f-sectores" rows="5" placeholder="hospital &amp; health care"></textarea></label>
+              <span class="field-info" data-info="Escríbalos en español, uno por línea o separados por coma: salud, tecnología, construcción. El sistema los traduce al nombre que usa Apollo. Si lo deja vacío, se busca en todos."></span></span>
+            <textarea id="f-sectores" rows="3" placeholder="salud&#10;tecnología"></textarea>
+            <small id="sectores-entendidos" class="ayuda" aria-live="polite"></small></label>
         </div>
         <div class="campo" style="margin-top: var(--m)"><span class="campo-etiqueta">Nivel del Cargo</span>
           <div class="opciones" id="f-niveles"></div></div>
@@ -477,10 +492,12 @@
     <section id="panel-bandeja" class="panel oculto" role="tabpanel">
       <div class="titulo-panel">
         <div>
-          <h1>Bandeja de Borradores</h1>
-          <p class="descripcion">Ningún correo sale sin que una persona lo apruebe. Revise, edite si hace falta y apruebe: el correo entra a la cola de envío con su turno.</p>
+          <h1>Por Aprobar</h1>
+          <p class="descripcion">La búsqueda encuentra y redacta sola. Usted solo revisa y aprueba: el correo sale solo, en el horario permitido.</p>
         </div>
       </div>
+
+      <div id="resumen-bandeja" class="franja-resumen" aria-live="polite"></div>
 
       <div class="tarjeta">
         <div class="fila-campos" style="align-items: flex-end">
@@ -500,9 +517,10 @@
         </div>
       </div>
 
-      <div class="barra-acciones" style="margin-bottom: var(--m)">
-        <button type="button" class="btn primary" id="nuevo-demo"><span class="icono">add</span>Nuevo Borrador de Prueba</button>
-        <button type="button" class="btn secondary" id="borrar-demo"><span class="icono">delete_outline</span>Borrar Datos de Prueba</button>
+      <!-- Datos de prueba: solo con ?herramientas en la dirección. -->
+      <div class="barra-acciones solo-herramientas oculto" id="acciones-demo" style="margin-bottom: var(--m)">
+        <button type="button" class="btn tertiary" id="nuevo-demo"><span class="icono">add</span>Nuevo Borrador de Prueba</button>
+        <button type="button" class="btn tertiary" id="borrar-demo"><span class="icono">delete_outline</span>Borrar Datos de Prueba</button>
       </div>
 
       <div id="aviso-bandeja" class="alert oculto" role="status"></div>
@@ -547,7 +565,7 @@
           <h2>Probar el Envío <span class="label">Solo Local</span></h2>
           <a class="btn tertiary" href="http://localhost:8025" target="_blank" rel="noopener"><span class="icono">open_in_new</span>Abrir Mailpit</a>
         </div>
-        <p class="descripcion" style="margin: 0 0 var(--m)">Con <code>MAILBOX_PROVIDER=smtp</code> los correos van a Mailpit, que los atrapa y nunca los entrega a nadie. "Enviar Ya" no espera el turno ni el horario; sí respeta el límite diario.</p>
+        <p class="descripcion" style="margin: 0 0 var(--m)">Con <code>MAILBOX_PROVIDER=smtp</code> y Mailpit, los correos quedan atrapados en Mailpit y no llegan a nadie. Con un servidor real (por ejemplo Microsoft 365) solo salen a los correos de <code>SMTP_ALLOWED_RECIPIENTS</code>. "Enviar Ya" no espera el turno ni el horario; sí respeta el límite diario.</p>
         <div class="grupo-botones">
           <button type="button" class="btn primary" id="enviar-ya"><span class="icono">send</span>Enviar Ya</button>
           <button type="button" class="btn secondary" id="leer-buzon"><span class="icono">mark_email_unread</span>Leer el Buzón</button>

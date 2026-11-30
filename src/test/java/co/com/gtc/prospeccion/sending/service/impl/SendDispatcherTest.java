@@ -185,6 +185,7 @@ class SendDispatcherTest {
 
         assertThat(r.retried()).isEqualTo(1);
         assertThat(r.stoppedBy()).isEqualTo("El buzón no respondió: se reintenta más tarde");
+        assertThat(r.lastError()).isEqualTo("Envío 42: Servidor caído"); // se ve en la pantalla
         assertThat(envio.getAttempts()).isEqualTo(1);
         assertThat(envio.getStatus().getCode()).isEqualTo(SendQueueStatus.QUEUED);
         assertThat(envio.getScheduledAt()).isEqualTo(AHORA_UTC.plusMinutes(15));
@@ -236,7 +237,10 @@ class SendDispatcherTest {
     void unErrorPermanenteNoSeReintenta() {
         when(port.send(any())).thenThrow(new MailboxSendException("Dirección rechazada <ana@x.example>", true, null));
 
-        assertThat(dispatcher.dispatch(port, false).failed()).isEqualTo(1);
+        DispatchResultDTO r = dispatcher.dispatch(port, false);
+
+        assertThat(r.failed()).isEqualTo(1);
+        assertThat(r.lastError()).isEqualTo("Envío 42: Dirección rechazada <correo>"); // sin el correo de la persona
         assertThat(envio.getAttempts()).isEqualTo(1);
         assertThat(envio.getStatus()).isSameAs(fallido);
     }

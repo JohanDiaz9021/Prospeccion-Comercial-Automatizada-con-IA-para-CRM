@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import co.com.gtc.prospeccion.config.PropertiesConfig.ProspeccionProperties;
 import co.com.gtc.prospeccion.sending.repository.SendQueueRepository;
 import co.com.gtc.prospeccion.sending.schedule.Ley2300Calendar;
+import co.com.gtc.prospeccion.sending.schedule.WarmupPlan;
 import co.com.gtc.prospeccion.sending.service.SendGuardService;
 import co.com.gtc.prospeccion.suppression.service.SuppressionService;
 import co.com.gtc.prospeccion.tenantconfig.entities.TenantConfigET;
@@ -40,8 +41,51 @@ class SendGuardServiceImplTest {
     void preparar() {
         when(configRepository.findFirstByFlgActiveTrueOrderByIdDesc()).thenReturn(Optional.of(config));
         when(queue.countScheduledBetween(any(), any(), anyInt(), any())).thenReturn(0L);
-        guard = new SendGuardServiceImpl(new Ley2300Calendar(new ProspeccionProperties()), queue, configRepository,
-                suppression);
+        ProspeccionProperties properties = new ProspeccionProperties();
+        Ley2300Calendar calendar = new Ley2300Calendar(properties);
+        guard = new SendGuardServiceImpl(calendar, queue, configRepository, suppression,
+                new WarmupPlan(properties, calendar));
+    }
+
+    /** Calentamiento de dos escalones (2 y 4 correos) desde el lunes 30 de noviembre de 2026. */
+    private SendGuardServiceImpl conCalentamiento() {
+        ProspeccionProperties properties = new ProspeccionProperties();
+        properties.getWarmup().setEnabled(true);
+        properties.getWarmup().setStartDate("2026-11-30");
+        properties.getWarmup().setSteps(java.util.List.of(2, 4));
+        Ley2300Calendar calendar = new Ley2300Calendar(properties);
+        return new SendGuardServiceImpl(calendar, queue, configRepository, suppression, new WarmupPlan(properties, calendar));
+    }
+
+    @Test
+    void elCalentamientoPoneElTopeDeCadaDiaSinPasarLaConfiguracion() {
+        config.setDailySendLimit(20);
+        SendGuardServiceImpl g = conCalentamiento();
+        when(queue.countScheduledBetween(any(), any(), anyInt(), eq(SendGuardServiceImpl.SENT))).thenReturn(2L);
+
+        assertThat(g.hasDailyQuota(bogota(2026, 11, 30, 10, 0))).isFalse(); // día 1: tope 2, ya van 2
+        assertThat(g.hasDailyQuota(bogota(2026, 12, 1, 10, 0))).isTrue();   // día 2: tope 4
+        assertThat(g.warmupOn(LocalDate.of(2026, 12, 1))).contains(new WarmupPlan.Day(2, 2, 4));
+        assertThat(g.warmupOn(LocalDate.of(2026, 12, 2))).isEmpty();          // terminó: manda la configuración
+        assertThat(g.configuredLimits().dailyLimit()).isEqualTo(20);
+    }
+
+    @Test
+    void losTurnosSiguenLaEscaleraDelCalentamiento() {
+        config.setDailySendLimit(20);
+        config.setMinSpacingSeconds(60);
+
+        java.util.List<ZonedDateTime> turnos = conCalentamiento().previewSlots(bogota(2026, 11, 30, 7, 0), 8);
+
+        assertThat(turnos).extracting(t -> t.toLocalDate().getDayOfMonth())
+                .containsExactly(30, 30, 1, 1, 1, 1, 2, 2); // 2 el lunes, 4 el martes, luego el límite de 20
+    }
+
+    @Test
+    void conElEnvioPausadoElCalentamientoNoLoReactiva() {
+        config.setDailySendLimit(0);
+
+        assertThat(conCalentamiento().hasDailyQuota(bogota(2026, 11, 30, 10, 0))).isFalse();
     }
 
     @Test

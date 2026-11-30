@@ -167,6 +167,7 @@ Capas: `Controller → Service (interfaz + impl) → DAO (interfaz + impl) → R
 | Documento | Para qué |
 |---|---|
 | [docs/operacion/prerrequisitos-ti.md](docs/operacion/prerrequisitos-ti.md) | Lo que TI entrega: dominio secundario, buzones, DNS (SPF, DKIM, DMARC), permisos de API, facturación de Gemini y llaves en AWS SSM |
+| [docs/operacion/calentamiento-buzon.md](docs/operacion/calentamiento-buzon.md) | Calentamiento del buzón: el límite diario sube solo durante los primeros 15 días de envío, reglas para pausar y cómo encenderlo (tarea 1.12) |
 | [tools/prueba-cobertura/README.md](tools/prueba-cobertura/README.md) | Prueba de cobertura de Apollo y Hunter en Colombia (30 búsquedas, etapa sin créditos) |
 | [tools/crm-local/README.md](tools/crm-local/README.md) | CRM completo en local (login, gateway, Eureka, params, frontends) con msa-prospeccion y una sola base MySQL. Se arranca con `tools\crm-local\iniciar-crm.ps1` |
 | [tools/mini-front/README.md](tools/mini-front/README.md) | Mini front local para ver y probar el servicio: configuración del tenant (6.2) y prueba de calificación con contactos inventados (3.5). Se arranca con `tools\mini-front\iniciar.ps1` |

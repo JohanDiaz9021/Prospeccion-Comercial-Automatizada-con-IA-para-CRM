@@ -29,8 +29,13 @@ prospeccion:
   # 2.9: el token local (tools/token-local) trae el rol ADMINISTRADOR. COMERCIAL sirve para probar un rol limitado:
   #   python tools/token-local/generar_token.py --roles COMERCIAL
   security:
+    # El login del CRM (msa-security) entrega un token SIN roles (solo sub y fechas): en local se asume este rol.
+    # En QA y producción no se define: los roles vienen en el token de Sueco Auth y sin roles no hay permisos.
+    default-role-when-missing: ADMINISTRADOR
     operations-by-role:
       ADMINISTRADOR: [VER, EJECUTAR, APROBAR, CONFIGURAR]
+      # Roles de usuarios reales de la base de desarrollo (por ejemplo MANUEL, rol ADMINISTRADOR SOPORTE TEST): solo para probar en local.
+      "[ADMINISTRADOR SOPORTE TEST]": [VER, EJECUTAR, APROBAR, CONFIGURAR]
       COMERCIAL: [VER, APROBAR]
   # Enlaces de baja (5.5): en local, un secreto inventado si el .env no trae UNSUBSCRIBE_TOKEN_SECRET.
   unsubscribe:

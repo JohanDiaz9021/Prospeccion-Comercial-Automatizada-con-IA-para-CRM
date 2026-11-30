@@ -45,6 +45,7 @@ import co.com.gtc.prospeccion.sending.entities.SendQueueET;
 import co.com.gtc.prospeccion.sending.repository.SendQueueRepository;
 import co.com.gtc.prospeccion.sending.schedule.Ley2300Calendar;
 import co.com.gtc.prospeccion.sending.schedule.SendSlotPlanner;
+import co.com.gtc.prospeccion.sending.schedule.WarmupPlan;
 import co.com.gtc.prospeccion.sending.service.SendGuardService;
 import co.com.gtc.prospeccion.tenantconfig.repository.TenantConfigRepository;
 
@@ -198,7 +199,9 @@ class SendQueueServiceImplTest {
 
     @Test
     void estadoDeLaColaEnHoraDeColombia() {
-        when(guard.currentLimits()).thenReturn(new SendSlotPlanner.Limits(20, 120));
+        when(guard.currentLimits()).thenReturn(new SendSlotPlanner.Limits(5, 120));
+        when(guard.configuredLimits()).thenReturn(new SendSlotPlanner.Limits(20, 120));
+        when(guard.warmupOn(LocalDate.of(2026, 11, 23))).thenReturn(Optional.of(new WarmupPlan.Day(1, 15, 5)));
         when(guard.scheduledOn(LocalDate.of(2026, 11, 23))).thenReturn(4);
         when(repository.countByStatus(SendQueueStatus.TABLECODE)).thenReturn(List.of(
                 new Object[] { SendQueueStatus.QUEUED, 3L }, new Object[] { SendQueueStatus.SENT, 9L }));
@@ -218,6 +221,10 @@ class SendQueueServiceImplTest {
         assertThat(estado.nextScheduled()).isEqualTo(LocalDateTime.of(2026, 11, 23, 10, 30));
         assertThat(estado.limitsFromConfig()).isFalse();
         assertThat(estado.mailboxProvider()).isEqualTo("none");
+        assertThat(estado.dailyLimit()).isEqualTo(5); // tope del calentamiento
+        assertThat(estado.configuredDailyLimit()).isEqualTo(20);
+        assertThat(estado.warmupDay()).isEqualTo(1);
+        assertThat(estado.warmupDays()).isEqualTo(15);
     }
 
     @Test

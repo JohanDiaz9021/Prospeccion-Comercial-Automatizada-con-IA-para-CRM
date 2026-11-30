@@ -35,6 +35,7 @@ public final class DraftRules {
         MARKS_LEFT(true),
         /** No está la firma del mensaje base (su última línea). */
         SIGNATURE_MISSING(true),
+        /** Ya no se reporta (el PM decidió que un asunto de más de 60 caracteres no es problema). */
         SUBJECT_TOO_LONG(false),
         TOO_SHORT(false),
         TOO_LONG(false),
@@ -112,10 +113,9 @@ public final class DraftRules {
         if (!body.isEmpty() && signature != null && !normalize(body).contains(normalize(signature))) {
             issues.add(Issue.SIGNATURE_MISSING);
         }
+        // Pasar de MAX_SUBJECT_LENGTH ya no es aviso (decisión del PM, 30/11): solo se corta en el celular.
         if (safeSubject.length() > HARD_MAX_SUBJECT_LENGTH) {
             issues.add(Issue.SUBJECT_UNUSABLE);
-        } else if (safeSubject.length() > MAX_SUBJECT_LENGTH) {
-            issues.add(Issue.SUBJECT_TOO_LONG);
         }
 
         int words = countWords(body);

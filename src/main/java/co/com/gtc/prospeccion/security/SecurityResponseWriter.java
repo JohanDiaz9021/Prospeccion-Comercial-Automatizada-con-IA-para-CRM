@@ -3,9 +3,12 @@ package co.com.gtc.prospeccion.security;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
@@ -22,6 +25,8 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 @Component
 public class SecurityResponseWriter {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityResponseWriter.class);
 
     private final ObjectMapper objectMapper;
 
@@ -46,6 +51,10 @@ public class SecurityResponseWriter {
 
     /** Token válido sin permiso para la operación. */
     public AccessDeniedHandler accessDeniedHandler() {
-        return (request, response, exception) -> write(response, HttpStatus.FORBIDDEN, MessageKeys.ACCESS_DENIED);
+        return (request, response, exception) -> {
+            log.warn("Acceso denegado a {} {}: {}", request.getMethod(), request.getRequestURI(),
+                    AccessDeniedDetail.describe(SecurityContextHolder.getContext().getAuthentication()));
+            write(response, HttpStatus.FORBIDDEN, MessageKeys.ACCESS_DENIED);
+        };
     }
 }

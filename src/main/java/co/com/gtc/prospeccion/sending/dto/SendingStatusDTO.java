@@ -18,7 +18,10 @@ import java.time.LocalDateTime;
  * @param failed         fallidos
  * @param cancelled      cancelados
  * @param nextScheduled  hora del próximo correo en cola, o null
- * @param mailboxProvider proveedor del buzón (gmail, graph o none mientras TI no lo defina)
+ * @param mailboxProvider proveedor del buzón (smtp, graph, gmail o none)
+ * @param warmupDay      día del calentamiento del buzón (1.12), o null si está apagado o terminó
+ * @param warmupDays     días que dura el calentamiento, o null
+ * @param configuredDailyLimit DAILY_SEND_LIMIT de la configuración, sin el tope del calentamiento
  */
 public record SendingStatusDTO(
         LocalDateTime now,
@@ -34,5 +37,8 @@ public record SendingStatusDTO(
         long failed,
         long cancelled,
         LocalDateTime nextScheduled,
-        String mailboxProvider) {
+        String mailboxProvider,
+        Integer warmupDay,
+        Integer warmupDays,
+        int configuredDailyLimit) {
 }

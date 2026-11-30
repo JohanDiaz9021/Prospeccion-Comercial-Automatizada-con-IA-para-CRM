@@ -26,4 +26,8 @@ public interface ApolloSeenRepository extends JpaRepository<ApolloSeenET, Intege
     List<Object[]> countResults(@Param("runIds") Collection<Integer> searchRunIds);
 
     List<ApolloSeenET> findBySearchRunIdOrderByIdAsc(Integer searchRunId);
+
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
+    @Query("update ApolloSeenET s set s.result = :to where s.id = :id and s.result = :from")
+    int changeResult(@Param("id") Integer id, @Param("from") String from, @Param("to") String to);
 }

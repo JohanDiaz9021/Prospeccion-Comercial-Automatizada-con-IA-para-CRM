@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import co.com.gtc.prospeccion.common.constants.MessageKeys;
 import co.com.gtc.prospeccion.common.response.GeneralReponse;
 import co.com.gtc.prospeccion.dashboard.service.DashboardService;
+import co.com.gtc.prospeccion.dashboard.service.WeeklySummaryService;
 import co.com.gtc.prospeccion.security.ProspeccionOperations;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,9 +26,18 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class DashboardController {
 
     private final DashboardService dashboardService;
+    private final WeeklySummaryService weeklySummaryService;
 
-    public DashboardController(DashboardService dashboardService) {
+    public DashboardController(DashboardService dashboardService, WeeklySummaryService weeklySummaryService) {
         this.dashboardService = dashboardService;
+        this.weeklySummaryService = weeklySummaryService;
+    }
+
+    @PreAuthorize(ProspeccionOperations.CAN_CONFIGURE)
+    @PostMapping("/weekly-summary/send")
+    @Operation(summary = "Envía ya el resumen de la semana pasada a los destinatarios configurados (el job lo hace los lunes)")
+    public ResponseEntity<GeneralReponse> sendWeeklySummary() {
+        return ResponseEntity.ok(GeneralReponse.ok(MessageKeys.SUCCESS, weeklySummaryService.send()));
     }
 
     @GetMapping

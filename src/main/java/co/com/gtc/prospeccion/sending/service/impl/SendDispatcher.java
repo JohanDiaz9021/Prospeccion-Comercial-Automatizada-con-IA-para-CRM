@@ -50,7 +50,8 @@ import co.com.gtc.prospeccion.tracking.service.TrackingService;
 public class SendDispatcher {
 
     private static final Logger log = LoggerFactory.getLogger(SendDispatcher.class);
-    private static final Pattern EMAIL = Pattern.compile("[^\\s<>()\"']+@[^\\s<>()\"']+");
+    /** Un correo de persona, con sus corchetes angulares si los trae ("<ana@x.co>"): se reemplaza por "<correo>". */
+    private static final Pattern EMAIL = Pattern.compile("<?[^\\s<>()\"']+@[^\\s<>()\"']+>?");
 
     enum Outcome { NONE, SENT, RETRY, FAILED, CANCELLED }
 
@@ -119,6 +120,7 @@ public class SendDispatcher {
         int failed = 0;
         int cancelled = 0;
         String stoppedBy = "Tope de " + settings.getMaxPerRun() + " correos por pasada";
+        String[] lastError = new String[1];
         for (int i = 0; i < Math.max(1, settings.getMaxPerRun()); i++) {
             ZonedDateTime now = ZonedDateTime.now(clock);
             if (!guard.hasDailyQuota(now)) {
@@ -130,7 +132,7 @@ public class SendDispatcher {
                 break;
             }
             LocalDateTime dueBefore = ignoreSchedule ? utc(now).plusYears(10) : utc(now);
-            Outcome outcome = transaction.execute(status -> dispatchOne(port, dueBefore));
+            Outcome outcome = transaction.execute(status -> dispatchOne(port, dueBefore, lastError));
             if (outcome == null || outcome == Outcome.NONE) {
                 stoppedBy = "No hay más correos con turno";
                 break;
@@ -152,11 +154,11 @@ public class SendDispatcher {
             log.info("Envío: {} enviados, {} para reintentar, {} fallidos, {} cancelados. Paró por: {}", sent, retried,
                     failed, cancelled, stoppedBy);
         }
-        return new DispatchResultDTO(sent, retried, failed, cancelled, stoppedBy);
+        return new DispatchResultDTO(sent, retried, failed, cancelled, stoppedBy, lastError[0]);
     }
 
-    /** Un correo, dentro de su transacción. */
-    Outcome dispatchOne(MailboxPort port, LocalDateTime dueBefore) {
+    /** Un correo, dentro de su transacción. lastError[0] queda con el motivo si no salió. */
+    Outcome dispatchOne(MailboxPort port, LocalDateTime dueBefore, String[] lastError) {
         Optional<Integer> claimed = queue.claimNextDue(dueBefore, SendQueueStatus.TABLECODE, SendQueueStatus.QUEUED);
         if (claimed.isEmpty()) {
             return Outcome.NONE;
@@ -182,7 +184,7 @@ public class SendDispatcher {
             email = composer.compose(send, draft, config, organization, messageId);
         } catch (RuntimeException e) {
             // Un correo que no se puede armar (marca sin llenar, dato inválido) no se arregla reintentando.
-            return fail(send, "no se pudo armar el correo: " + e.getMessage(), true);
+            return fail(send, "no se pudo armar el correo: " + e.getMessage(), true, lastError);
         }
 
         try {
@@ -198,17 +200,18 @@ public class SendDispatcher {
             log.info("Correo enviado: envío {}, borrador {}", send.getId(), send.getDraftId());
             return Outcome.SENT;
         } catch (MailboxSendException e) {
-            return fail(send, e.getMessage(), e.isPermanent());
+            return fail(send, e.getMessage(), e.isPermanent(), lastError);
         } catch (RuntimeException e) {
-            return fail(send, e.getClass().getSimpleName(), false);
+            return fail(send, e.getClass().getSimpleName(), false, lastError);
         }
     }
 
-    private Outcome fail(SendQueueET send, String reason, boolean permanent) {
+    private Outcome fail(SendQueueET send, String reason, boolean permanent, String[] lastError) {
         int attempts = attempts(send) + 1;
         int max = Math.max(1, properties.getMailbox().getMaxAttempts());
         send.setAttempts(attempts);
         String safeReason = reason == null ? "sin detalle" : EMAIL.matcher(reason).replaceAll("<correo>");
+        lastError[0] = "Envío " + send.getId() + ": " + safeReason;
         touch(send);
         if (permanent || attempts >= max) {
             send.setStatus(status(SendQueueStatus.FAILED));

@@ -49,6 +49,8 @@ public class PropertiesConfig {
         private Credits credits = new Credits();
         private Legal legal = new Legal();
         private Handoff handoff = new Handoff();
+        private Warmup warmup = new Warmup();
+        private WeeklySummary weeklySummary = new WeeklySummary();
 
         /** Solo perfil local: tenant leído de variables de entorno en lugar de SSM. */
         private LocalTenant localTenant = new LocalTenant();
@@ -75,6 +77,11 @@ public class PropertiesConfig {
          * todas; un rol que no está aquí no tiene ninguna. Se reemplaza por el permission-service con la 1.13.
          */
         private Map<String, List<String>> operationsByRole = new HashMap<>();
+        /**
+         * Rol que se asume cuando el token no trae el claim roles. El login del CRM (msa-security) emite tokens sin roles;
+         * solo Sueco Auth (QA y producción) los trae. Se usa SOLO en local; vacío = sin roles no hay permisos.
+         */
+        private String defaultRoleWhenMissing = "";
     }
 
     @Getter
@@ -114,6 +121,15 @@ public class PropertiesConfig {
         private Job sendDispatcher = new Job();
         private Job mailboxSync = new Job();
         private Job maintenance = new Job();
+        private Job weeklySummary = new Job();
+    }
+
+    /** Resumen semanal por correo (WeeklySummaryService). */
+    @Getter
+    @Setter
+    public static class WeeklySummary {
+        /** Correos separados por coma (WEEKLY_SUMMARY_TO). Vacío = no se envía. */
+        private String recipients = "";
     }
 
     @Getter
@@ -133,6 +149,13 @@ public class PropertiesConfig {
          * su ID en el proveedor), así que repasar la ventana no repite nada y no hace falta guardar dónde se quedó.
          */
         private int lookbackHours = 48;
+        /**
+         * Con SMTP a un servidor real (Microsoft 365) y OAuth: leer las respuestas, rebotes y quejas del buzón con
+         * Microsoft Graph. Necesita el permiso Mail.Read de aplicación en Entra, limitado al buzón de prospección.
+         */
+        private boolean readViaGraph = false;
+        private String graphBaseUrl = "https://graph.microsoft.com/v1.0";
+        private String graphScope = "https://graph.microsoft.com/.default";
         /** Buzón de prospección que envía. Su dominio va en el Message-ID de cada correo. */
         private String fromAddress;
         /** Nombre que ve el destinatario (la firma del mensaje base). */
@@ -159,6 +182,24 @@ public class PropertiesConfig {
         private String password;
         private boolean starttls;
         private boolean allowRemoteHost;
+        /**
+         * Con un servidor real (allow-remote-host), a quién se puede enviar: correos separados por coma (pruebas, por
+         * ejemplo el correo personal de quien prueba) o "*" para todos (piloto). Vacío con un servidor real = el servicio
+         * no arranca: así un correo de prueba nunca le llega a un prospecto real por accidente.
+         */
+        private String allowedRecipients;
+        /**
+         * OAuth 2.0 (XOAUTH2) con una aplicación de Entra ID, flujo client credentials: en lugar de la contraseña del
+         * buzón, se pide un token con estos datos y se envía con él. Así no afecta el vencimiento de la contraseña.
+         * Con oauthClientId vacío se usa usuario y contraseña.
+         */
+        private String oauthTenantId;
+        private String oauthClientId;
+        /** Secreto de la aplicación: solo en el .env o en SSM, nunca en el código. */
+        private String oauthClientSecret;
+        private String oauthScope = "https://outlook.office365.com/.default";
+        /** Vacío = https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token. */
+        private String oauthTokenUrl;
         /** API de Mailpit (http://localhost:8025): si está, también se lee el buzón desde ahí (seguimiento 5.4). */
         private String mailpitApiUrl;
     }
@@ -185,6 +226,20 @@ public class PropertiesConfig {
         private String dueHour = "10:00";
         /** Respuestas que se pasan al vendedor por cada pasada (las demás, en la siguiente). */
         private int maxPerRun = 50;
+    }
+
+    /**
+     * Calentamiento del buzón (tarea 1.12): límite diario por escalones durante los primeros días de envío. Apagado por
+     * defecto; se enciende con la fecha en que el buzón empieza a enviar a prospectos.
+     */
+    @Getter
+    @Setter
+    public static class Warmup {
+        private boolean enabled;
+        /** AAAA-MM-DD, hora de Colombia: primer día de envío a prospectos. */
+        private String startDate;
+        /** Correos del día 1, 2, 3... de envío. Al terminar, manda DAILY_SEND_LIMIT. */
+        private List<Integer> steps = new ArrayList<>(List.of(5, 5, 8, 8, 10, 10, 12, 15, 15, 20, 20, 25, 30, 40, 50));
     }
 
     @Getter
@@ -276,12 +331,22 @@ public class PropertiesConfig {
     @Setter
     public static class Search {
         /**
-         * Personas NUEVAS (no vistas antes) que procesa cada ejecución. Cada una que pasa la calificación gasta
-         * créditos al conseguir el correo, así que este número pone el techo del gasto diario de cada campaña.
+         * Personas NUEVAS (no vistas antes) que trae cada ejecución. Traerlas no gasta créditos; solo desbloquear a una
+         * (conseguir su correo) los gasta. Con manual-unlock apagado, este número sí es el techo del gasto de cada campaña.
          */
-        private int maxNewPerRun = 25;
+        private int maxNewPerRun = 100;
         /** Páginas de Apollo (100 personas cada una) que se revisan buscando personas nuevas. 0 créditos. */
         private int maxPages = 5;
+        /**
+         * Calificación con IA (puntaje del perfil). Apagada por defecto: el PM busca por sector y cargo, y toda persona
+         * nueva que no caiga en las exclusiones pasa a redacción. Se enciende sin programar con QUALIFICATION_ENABLED.
+         */
+        private boolean qualificationEnabled = false;
+        /**
+         * El PM decide a quién desbloquear: la búsqueda solo trae a las personas de Apollo (0 créditos) y las deja
+         * PENDIENTE. Con false, la búsqueda consigue el correo y crea el contacto de todas sola (flujo anterior).
+         */
+        private boolean manualUnlock = true;
     }
 
     @Getter
@@ -334,6 +399,11 @@ public class PropertiesConfig {
         private String model;
         /** Contactos por llamada al calificar (3.5): menos llamadas y el perfil viaja una vez por lote. */
         private int qualificationBatchSize = 10;
+        /**
+         * Tope de tiempo para seguir reintentando: si el siguiente reintento empezaría después de este tiempo, se
+         * rinde. Así una persona que espera en pantalla recibe un error claro y no un "tiempo agotado".
+         */
+        private Duration maxTotalWait = Duration.ofSeconds(90);
 
         @Override
         public String toString() {

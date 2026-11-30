@@ -92,4 +92,15 @@ public class SearchRunDAOImpl implements SearchRunDAO {
     public List<ApolloSeenET> findSeenByRun(Integer searchRunId) {
         return apolloSeenRepository.findBySearchRunIdOrderByIdAsc(searchRunId);
     }
+
+    @Override
+    public Optional<ApolloSeenET> findSeenById(Integer id) {
+        return apolloSeenRepository.findById(id);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public boolean changeSeenResult(Integer id, String from, String to) {
+        return apolloSeenRepository.changeResult(id, from, to) == 1;
+    }
 }
