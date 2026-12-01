@@ -1,22 +1,32 @@
 # msa-prospeccion-crm
 
-Microservicio de **automatización de Leads ("Prospección IA")** de Sueco CRM.
+**Prospección IA** es el módulo de Sueco CRM que **encuentra clientes potenciales y les escribe por ti, con una persona decidiendo en el medio**.
 
-> **Estado:** esqueleto. Hay estructura, configuración, entidades y firmas, pero **no hay lógica de negocio**.
-> Los endpoints responden `501` con `messageKey = lblNotImplemented` hasta que se implementen.
+> En una frase: la persona de comercial describe a quién busca ("gerentes de TI de clínicas en Bogotá"), el sistema trae candidatos sin gastar créditos, ella elige a quién desbloquear, la IA redacta el correo, ella lo aprueba y el sistema lo envía, lee las respuestas y le pasa los interesados al vendedor.
 
-## Qué hará
+### De un vistazo
 
-1. El usuario escribe una búsqueda y Gemini la convierte en filtros de Apollo.
-2. Apollo busca gerentes y directores.
-3. Se descartan bajas, clientes y prospectos que ya existen en el CRM.
-4. Gemini califica cada contacto de 0 a 100.
-5. Apollo o Hunter consiguen y verifican el correo.
-6. El prospecto se crea en el CRM (`pm_leaflet`, `pm_leafletcontact`, `pm_leafletcontactmedium`) a través de `msa-cotizaciones`.
-7. Gemini redacta el correo y una persona lo aprueba.
-8. Se envía respetando la **Ley 2300** (L–V 7:00–19:00, sáb 8:00–15:00, hora de Colombia, sin domingos ni festivos).
-9. Se leen respuestas, rebotes y bajas.
-10. Si el contacto responde, se crea una tarea en el CRM (`pm_task` + `pm_taskleaflet`).
+| | |
+|---|---|
+| **Para quién** | Equipo comercial (PM) y su jefe, que recibe un resumen semanal. |
+| **Qué resuelve** | Quita el trabajo manual de buscar prospectos, escribir cada correo y hacer seguimiento, sin enviar nada que una persona no haya aprobado. |
+| **Cómo se usa** | Cuatro pestañas dentro del CRM: **Buscar**, **Correos por Aprobar**, **Resumen Semanal** y **Configuración**. |
+| **De qué está hecho** | Este servicio (Java 21, Spring Boot 3.3) + una pantalla Angular 18 en `mf-cotizaciones`. Usa Apollo y Hunter (datos y correos), Gemini (IA) y Microsoft Graph (buzón). |
+| **Reglas** | Cumple la Ley 2300 (horarios de envío) y la Ley 1581 (datos personales): enlace de baja en cada correo y lista de bajas permanente. |
+
+> **Estado:** funciona de punta a punta en el ambiente de desarrollo. Falta lo que depende de otros equipos (menú y operaciones en el CRM, llaves en AWS SSM, permiso de lectura del buzón) y la salida a QA y producción; ver [Pendientes](#pendientes-en-este-repo).
+
+## Qué hace
+
+1. La persona escribe a quién busca (o elige los filtros: cargo, país, ciudad, sector y tamaño de la empresa). Gemini convierte la frase en filtros de Apollo.
+2. Apollo trae a las personas **sin gastar créditos**, y se descartan bajas, clientes y prospectos que ya existen en el CRM.
+3. **La persona elige a quién desbloquear** (no hay puntaje de IA). Solo ahí se gastan créditos: Apollo o Hunter consiguen y verifican el correo.
+4. El prospecto se crea en el CRM con la persona y su empresa (`pm_leaflet`, `pm_leafletcontact`, `pm_leafletcontactmedium`) a través de `msa-cotizaciones`.
+5. Gemini redacta el correo con el mensaje base de la empresa. La persona lo revisa, le pide cambios a Gemini si quiere, lo edita como texto normal y lo aprueba (también varios a la vez).
+6. Se envía respetando la **Ley 2300** (L–V 7:00–19:00, sáb 8:00–15:00, hora de Colombia, sin domingos ni festivos), con límite diario y espera entre correos.
+7. Se leen respuestas, rebotes, quejas y bajas del buzón (Microsoft Graph).
+8. Si el contacto responde, se crea una tarea en el CRM (`pm_task` + `pm_taskleaflet`) para el vendedor.
+9. Cada lunes sale por correo un **resumen semanal** (embudo, tasas con semáforo y créditos del mes), y el mismo se ve en la pestaña Resumen Semanal.
 
 ## Requisitos
 
@@ -67,13 +77,22 @@ $env:SPRING_PROFILES_ACTIVE = "local"; .\gradlew.bat bootRun
 
 También se puede arrancar desde VS Code con la configuración **"MsaProspeccionApplication (local)"** (`.vscode/launch.json`).
 
+Para ver las pantallas con el CRM completo (login, gateway, Eureka, params y frontends) se usa `tools\crm-local`; cada servicio se arranca por separado, desde la raíz de este repo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\crm-local\servicio.ps1 -Servicio <eureka|gateway|security|params|cotizaciones|prospeccion|mf|root>
+# -Servicio detener   cierra todos
+```
+
+Con una base remota de desarrollo (en `.env`), los servicios usan esa base en vez del MySQL local; ver [tools/crm-local/README.md](tools/crm-local/README.md).
+
 Comprobaciones con la app arriba (puerto `SERVER_PORT` del `.env`, 8099 en el ejemplo):
 
 - `http://localhost:8099/msa-prospeccion/actuator/health`: `{"status":"UP"}`
 - `http://localhost:8099/msa-prospeccion/swagger-ui.html`: documentación de la API
 - Todo el servicio vive bajo `/msa-prospeccion` (como los demás servicios del CRM detrás del gateway).
-- `/msa-prospeccion/api/**` sin token responde `401`; `/msa-prospeccion/public/unsubscribe?t=...` responde `501` (TODO)
-- Con un token de prueba, `/msa-prospeccion/api/config` pasa la seguridad y responde `501` (servicio en TODO):
+- `/msa-prospeccion/api/**` sin token responde `401`; `/msa-prospeccion/public/unsubscribe?t=...` es la página pública de baja.
+- Con un token de prueba, `/msa-prospeccion/api/config` pasa la seguridad y devuelve la configuración vigente del tenant:
 
   ```powershell
   $token = python tools/token-local/generar_token.py
@@ -115,7 +134,9 @@ Todas están en `.env.example` con valores falsos.
 | `TENANT_POOL_MAX_SIZE` | Opcional: conexiones máximas por tenant (5 por defecto) |
 | `PROSPECCION_TENANTS_ENABLED` | Tenants donde corre el robot (separados por coma) |
 | `PROSPECCION_JOBS_ENABLED` | Enciende los jobs (por defecto `false`) |
-| `MAILBOX_PROVIDER` | `gmail`, `graph` o `none` (aún sin decidir) |
+| `MAILBOX_PROVIDER` | `gmail`, `graph` o `none`. El proveedor elegido es Microsoft Graph |
+| `MAILBOX_READ_VIA_GRAPH` | Enciende la lectura del buzón real con Microsoft Graph: respuestas, rebotes y quejas (por defecto `false`; requiere el permiso Mail.Read) |
+| `WEEKLY_SUMMARY_TO`, `WEEKLY_SUMMARY_CRON` | Quién recibe el resumen semanal (correos separados por coma) y cuándo sale (por defecto lunes a las 7:00). Sin destinatarios no se envía |
 | `UNSUBSCRIBE_BASE_URL`, `UNSUBSCRIBE_TOKEN_SECRET_SSM_PARAMETER` | Enlace de baja y nombre del secreto de firma en SSM |
 | `APOLLO_*`, `HUNTER_*`, `GEMINI_*` | URL base y **nombre del parámetro SSM** de cada llave (nunca la llave) |
 | `GEMINI_MODEL` | Modelo de Gemini (`gemini-2.5-flash` por defecto). Se cambia sin tocar el código |
@@ -146,7 +167,7 @@ Capas: `Controller → Service (interfaz + impl) → DAO (interfaz + impl) → R
 
 | Documento | Para qué |
 |---|---|
-| [docs/negocio/panel.md](docs/negocio/panel.md) | Panel: pendientes de hoy, embudo por cohorte, tasas del periodo y créditos del mes (tarea 6.1) |
+| [docs/negocio/panel.md](docs/negocio/panel.md) | Cifras del módulo: embudo por cohorte, tasas del periodo y créditos del mes (tarea 6.1). La pestaña Panel se retiró del front: sus tasas y créditos ahora se ven en **Resumen Semanal**; el servicio de `dashboard` es el mismo |
 | [docs/negocio/permisos.md](docs/negocio/permisos.md) | Permisos: las 4 operaciones (VER, EJECUTAR, APROBAR, CONFIGURAR), qué endpoint exige cada una, tabla de roles y conexión con Seguridad Interna (tarea 2.9) |
 | [docs/negocio/seguimiento.md](docs/negocio/seguimiento.md) | Seguimiento: respuestas, rebotes, quejas, "fuera de la oficina" y pedidos de baja leídos del buzón; píxel de aperturas apagado (tarea 5.4) |
 | [docs/negocio/perfil-de-interes.md](docs/negocio/perfil-de-interes.md) | Sectores, tamaños, ciudades, cargos y criterios de puntaje (`PROFILE_OF_INTEREST`) |
@@ -175,6 +196,8 @@ Capas: `Controller → Service (interfaz + impl) → DAO (interfaz + impl) → R
 | [tools/entrega-crm/README.md](tools/entrega-crm/README.md) | Cómo editar los repos del CRM sin permiso de escritura y entregar los cambios en un ZIP al programador del CRM |
 | [src/main/resources/db/scripts/V1__prospeccion.sql](src/main/resources/db/scripts/V1__prospeccion.sql) | Las 11 tablas `la_*` del modelo de datos v3.5 (se crean en la base de cada tenant). Fuera del diagrama: `la_tenantconfig.COMPANY_LINKEDIN_URL` y `la_draft.MODEL` / `PROMPT_VERSION` |
 | [src/main/resources/db/scripts/V2__catalogos_y_etiquetas.sql](src/main/resources/db/scripts/V2__catalogos_y_etiquetas.sql) | Catálogos del módulo en `sy_mastertable` (TABLECODE 600 a 606: estados de búsqueda, borrador y envío, eventos, motivos de baja, niveles y tamaños) y etiquetas `lbl*` |
+| [src/main/resources/db/scripts/V3__evento_paso_al_vendedor.sql](src/main/resources/db/scripts/V3__evento_paso_al_vendedor.sql) | Solo para bases creadas antes de la tarea 5.6: agrega el evento "Pasó al vendedor" al catálogo 603 (las nuevas ya lo traen en V2) |
+| [src/main/resources/db/scripts/V4__desbloqueo_por_el_pm.sql](src/main/resources/db/scripts/V4__desbloqueo_por_el_pm.sql) | Solo para bases creadas con un V1 anterior al desbloqueo por la PM: agrega `CANDIDATE` y los estados `PENDIENTE`, `EN_PROCESO` y `DESCARTADO_PM` a `la_apolloseen` (las nuevas ya lo traen en V1) |
 | [tools/db-local/crm-stubs.sql](tools/db-local/crm-stubs.sql) | Solo local: versión mínima de las tablas del CRM a las que apuntan las FK, hasta tener la estructura real (tarea 2.11) |
 
 ## Integración con el CRM
@@ -185,23 +208,27 @@ Capas: `Controller → Service (interfaz + impl) → DAO (interfaz + impl) → R
 
 ## Pendientes en este repo
 
-- Toda la lógica de negocio: buscar `TODO` en el código.
+- Revisar los `TODO` que quedan en el código (`grep -rn TODO src/main`) y cerrar los que sigan vigentes.
 - Confirmar con el equipo CRM los TABLECODE 600 a 606 de `V2__catalogos_y_etiquetas.sql` y los valores de `STATUS`/`MODULE` en `sy_mastertable`. Falta el código de las operaciones (`ProspeccionOperations`, tarea 2.9).
 - Confirmar con el equipo CRM si `sub` del token de Sueco Auth es `sc_user.ID` o el login (el servicio ya admite ambos) y cómo llega `JWT_SECRET_KEY` al despliegue de qa/prod.
-- Proveedor del buzón (Gmail API o Microsoft Graph) y su dependencia.
 - Herramienta de migración (Flyway, Liquibase o scripts) para aplicar `V1__prospeccion.sql` en cada tenant, y confirmar con el equipo CRM los tipos de columna y los nombres de FK e índices propuestos.
 - Bloqueo de jobs con varias instancias.
+- Escribir `docs/negocio/` del **resumen semanal** (`WeeklySummaryService`, `WeeklySummaryJob`) y del **desbloqueo por la PM**, que hoy solo están en el código.
+- Quitar los registros de depuración que quedan (`[DEBUG run]` en `SearchController`).
 
 ## Problemas conocidos
 
 - ~~Lectura de AWS SSM rota por versiones de librerías~~ **Resuelto (2026-11-23):** el SDK de AWS 2.57 (`apache5-client`) necesita `httpclient5` 5.4 o más y Spring Boot 3.3 fijaba la 5.3.1 (`NoClassDefFoundError: TlsSocketStrategy`). `build.gradle` fija `httpclient5` 5.4.4 y `httpcore5` 5.3.4. Comprobado en local: el cliente de SSM se construye y una falla de AWS llega como error controlado.
 
+- **Formato de `sy_datetable.DATECHAR` en la base de desarrollo (error del CRM, no de este servicio):** en dev está guardado como `yyyyMMdd` y `msa-cotizaciones` lo busca como `ddMMyyyy`, y al crear un prospecto responde `lblBackNullDateCreation`. Para no frenar las pruebas, en desarrollo este servicio escribe el prospecto directo en la base (`PROSPECCION_CRM_DIRECT_WRITE=true`, lo activa `tools/crm-local`). Hay que reportarlo al equipo del CRM; cuando se corrija, el servicio vuelve a usar `msa-cotizaciones`.
+
 ## Pendientes fuera de este repo
 
-- **mf-cotizaciones:** pantalla de Prospección IA y su `exposedModule` en la configuración de Module Federation.
+- **mf-cotizaciones:** la pantalla de Prospección IA y su `exposedModule` ya están hechas en la rama `feature/prospeccion-ia`; falta subirlas al CRM.
 - **gtc-crm-root:** entrada en `app.routes.ts` protegida con `dynamicMenuGuard`.
 - **msa-apigateway-crm:** ruta `/msa-prospeccion/**` y exclusión de `/msa-prospeccion/public/unsubscribe` hechas en local (rama `feature/prospeccion-ia`, tarea 2.4); se entregan por ZIP con `tools/entrega-crm`.
 - **Seguridad Interna:** crear las operaciones VER, EJECUTAR, APROBAR y CONFIGURAR y asignarlas a los roles.
 - **sy_mastertable y etiquetas:** ejecutar `V2__catalogos_y_etiquetas.sql` en la base de cada tenant (después de `V1__prospeccion.sql`), con los TABLECODE confirmados.
-- **AWS SSM:** llaves de Apollo, Hunter y Gemini, secreto del token de baja y credenciales del buzón.
+- **AWS SSM:** llaves de Apollo, Hunter y Gemini, secreto del token de baja y credenciales del buzón. Para leer respuestas del buzón también hace falta el permiso **Mail.Read** de Microsoft Graph.
+- **CI, QA, piloto y producción:** pipeline, ambiente de pruebas, piloto con una persona y salida a producción.
 - **Bases de los tenants:** script de creación de las tablas `la_*` en cada base.
