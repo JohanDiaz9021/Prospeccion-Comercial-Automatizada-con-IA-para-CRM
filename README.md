@@ -47,7 +47,7 @@ Las versiones son las mismas que usan los repos del CRM (revisado el 2026-11-19 
 
 | Repo | Rama de trabajo | Base |
 |---|---|---|
-| Este repo (`msa-prospeccion-crm`) | `dev`; `main` solo recibe PR | — |
+| Este repo (`msa-prospeccion-crm`) | `main` solo recibe PR | — |
 | `mf-cotizaciones`, `gtc-crm-root`, `msa-apigateway-crm`, `msa-params-crm` | `feature/prospeccion-ia` | `feature/deployCrm` (la rama activa del CRM) |
 
 Los PR usan la plantilla de [docs/desarrollo/plantilla-pull-request.md](docs/desarrollo/plantilla-pull-request.md).
