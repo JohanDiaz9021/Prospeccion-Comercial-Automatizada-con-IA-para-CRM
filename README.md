@@ -6,6 +6,28 @@
 
 ![Pestaña Buscar de Prospección IA: la persona escribe a quién quiere encontrar y la IA lo convierte en filtros](docs/img/prospeccion-ia-buscar.png)
 
+![Filtros de búsqueda: cargos, país, ciudad, sectores, tamaño de la empresa y repetición como campaña](docs/img/prospeccion-ia-filtros.png)
+
+![Historial y campañas: búsquedas hechas con los prospectos que trajo Apollo, cuántos son nuevos, cuántos faltan por decidir y cuántos contactos se desbloquearon](docs/img/prospeccion-ia-historial.png)
+
+![Detalle de una búsqueda: personas que trajo Apollo, con nombre parcial, cargo y empresa, por decidir antes de desbloquearlas (todavía sin gastar créditos)](docs/img/prospeccion-ia-por-decidir.png)
+
+![Después de desbloquear: los contactos desbloqueados pasan a "Contacto con borrador" y su correo queda en Correos por Aprobar](docs/img/prospeccion-ia-desbloqueados.png)
+
+![Correos por Aprobar: los borradores que redactó la IA para los contactos desbloqueados, listos para revisar y aprobar (uno a uno o varios a la vez) antes de enviarse](docs/img/prospeccion-ia-correos-por-aprobar.png)
+
+| Correo redactado por la IA | Edición manual |
+|---|---|
+| ![Borrador personalizado por la IA, con la opción de pedirle cambios a Gemini o redactarlo de nuevo](docs/img/prospeccion-ia-borrador-ia.png) | ![Edición manual del borrador: al guardar queda como una versión nueva y la anterior se conserva](docs/img/prospeccion-ia-borrador-editar.png) |
+
+![Correo tal como le llega al prospecto: sale del buzón de Marketing con copia (CC) a la persona que inició sesión, y al pie lleva el aviso de datos y el enlace de baja](docs/img/prospeccion-ia-correo-enviado.png)
+
+> El correo sale del buzón corporativo de Marketing, pero **la persona que inició sesión en el CRM va en copia (CC)**. Así, si el prospecto responde a todos, la conversación sigue directamente con esa persona y no solo con el buzón que envía los correos.
+
+![Resumen Semanal: búsquedas, contactos desbloqueados, correos aprobados y enviados, embudo de la semana y tasas con semáforo](docs/img/prospeccion-ia-resumen-semanal.png)
+
+![Resumen Semanal: créditos del mes usados por cada proveedor de datos, con su tope por campaña y saldo](docs/img/prospeccion-ia-creditos.png)
+
 ### De un vistazo
 
 | | |
