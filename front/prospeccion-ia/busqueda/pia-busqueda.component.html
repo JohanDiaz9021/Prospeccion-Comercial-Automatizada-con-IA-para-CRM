@@ -1,0 +1,397 @@
+@if (!puedeEjecutar) {
+  <div class="pia-alert info" role="status">
+    <span class="icono" aria-hidden="true">info</span>
+    <div><strong>Solo Consulta</strong><p>Puede ver el historial, pero buscar y manejar campañas requiere el permiso de crear en Prospección IA.</p></div>
+  </div>
+}
+
+@if (puedeEjecutar) {
+
+
+  <!-- Asistente con IA: chat siempre visible. Lo que escriba llena los filtros y busca. -->
+  <section class="chat-ia" aria-labelledby="pia-chat-titulo">
+    <h3 id="pia-chat-titulo" class="chat-titulo">¿A quién quiere encontrar hoy?</h3>
+    @if (mensajes().length || interpretando()) {
+      <div class="chat-mensajes" #chatMensajes aria-live="polite">
+        @for (m of mensajes(); track $index) {
+          <div class="burbuja" [ngClass]="m.de" [class.error]="m.error">{{ m.texto }}</div>
+        }
+        @if (interpretando()) { <div class="burbuja ia escribiendo"><span></span><span></span><span></span></div> }
+      </div>
+    }
+    <div class="chat-entrada">
+      <span class="chat-orbe" aria-hidden="true"></span>
+      <input type="text" maxlength="1000" [(ngModel)]="chatTexto" name="chatTexto" [disabled]="interpretando()"
+             placeholder="Ej.: gerentes de TI de clínicas medianas en Bogotá que usen SAP…" aria-label="Mensaje para el asistente" (keydown.enter)="enviarChat()">
+      <span class="chat-etiqueta">IA</span>
+      <button type="button" class="chat-enviar" title="Enviar" aria-label="Enviar" [disabled]="interpretando() || !chatTexto.trim()" (click)="enviarChat()">
+        <span class="icono" aria-hidden="true">send</span></button>
+    </div>
+    @if (!mensajes().length) {
+      <div class="chat-sugerencias">
+        @for (s of sugerencias; track s) {
+          <button type="button" class="chat-sugerencia" [disabled]="interpretando()" (click)="chatTexto = s; enviarChat()">{{ s }}</button>
+        }
+      </div>
+    }
+  </section>
+  <!-- Filtros: lo principal -->
+  <div class="tarjeta">
+    <div class="tarjeta-cabeza"><h2>Filtros de Búsqueda</h2><span class="pia-label success">0 Créditos</span></div>
+    <p class="ayuda" style="margin: 0 0 var(--m)">Elija el cargo, el sector y la ciudad. La búsqueda trae personas nuevas de Apollo sin gastar créditos; usted elige a quién desbloquear y su correo queda en Correos por Aprobar.</p>
+    <div class="filtros-texto">
+      <div class="campo"><span class="campo-etiqueta">Cargos<app-pia-field-info texto="Elija uno o varios, o escriba otro en el buscador y pulse Añadir. Los de la lista se buscan en español y en inglés."></app-pia-field-info></span>
+        <app-pia-multi-select idCaja="pia-cargos" [opciones]="cargosComunes" [(valor)]="cargos" [permitirAgregar]="true" placeholder="Seleccione los cargos" [buscador]="true"></app-pia-multi-select>
+      </div>
+      <div class="campo"><span class="campo-etiqueta">País<app-pia-field-info texto="Elija uno o varios países. Si no elige ninguno, se busca en Colombia."></app-pia-field-info></span>
+        <app-pia-multi-select [opciones]="paisesOpciones" [(valor)]="paises" (valorChange)="alCambiarPaises()" placeholder="Seleccione el país" [buscador]="true"></app-pia-multi-select>
+      </div>
+      <div class="campo"><span class="campo-etiqueta">Ciudad<app-pia-field-info texto="Ciudades de los países elegidos. Si no elige ninguna, se busca en todo el país."></app-pia-field-info></span>
+        <app-pia-multi-select [opciones]="ciudadesOpciones()" [(valor)]="ciudades" [placeholder]="paises.trim() ? 'Todas las ciudades' : 'Primero elija el país'" [buscador]="true"></app-pia-multi-select>
+      </div>
+      <div class="campo"><span class="campo-etiqueta">Sectores<app-pia-field-info texto="Elija uno o varios, o escriba otro en el buscador y pulse Añadir. Si no elige ninguno, se busca en todos."></app-pia-field-info></span>
+        <app-pia-multi-select [opciones]="sectoresComunes" [(valor)]="sectores" [permitirAgregar]="true" placeholder="Todos los sectores" [buscador]="true"></app-pia-multi-select>
+      </div>
+    </div>
+    <div class="campo" style="margin-top: var(--s)"><span class="campo-etiqueta">Tamaño de la Empresa</span>
+      <div class="slider-tamano">
+        <div class="slider-pista"><div class="slider-relleno" [style.left]="posTamano(tamanoDesde)" [style.width]="'calc(' + posTamano(tamanoHasta) + ' - ' + posTamano(tamanoDesde) + ')'"></div>
+          <input type="range" min="0" [max]="tamanos.length" step="1" [(ngModel)]="tamanoDesde" name="tamanoDesde" aria-label="Tamaño mínimo" (ngModelChange)="alMoverTamano('desde')">
+          <input type="range" min="0" [max]="tamanos.length" step="1" [(ngModel)]="tamanoHasta" name="tamanoHasta" aria-label="Tamaño máximo" (ngModelChange)="alMoverTamano('hasta')">
+        </div>
+        <div class="slider-marcas">@for (m of marcasTamano; track m; let i = $index) {<span [style.left]="posTamano(i)" [class.activa]="i >= tamanoDesde && i <= tamanoHasta">{{ m }}</span>}</div>
+        <strong class="slider-valor">{{ textoTamano() }}</strong>
+      </div>
+    </div>
+    <div class="fila-campos" style="margin-top: var(--s)">
+      <label class="campo"><span class="campo-etiqueta">Repetir (Campaña)<app-pia-field-info texto="Además de ejecutarse ahora, la búsqueda se repite sola a las 6:00 y solo procesa personas nuevas: cada día hábil o una vez por semana."></app-pia-field-info></span>
+        <select class="ancho-20" [(ngModel)]="frecuencia" name="frecuencia">
+          <option value="">No Repetir</option>
+          <option value="DAILY">Cada Día Hábil</option>
+          <option value="WEEKLY">Cada Semana</option>
+        </select></label>
+      <div class="grupo-botones">
+        <button type="button" class="pia-btn primary" [class.cargando]="ejecutando()" [disabled]="cargandoPrevia() || ejecutando()" (click)="ejecutar()">
+          <span class="icono" aria-hidden="true">{{ ejecutando() ? 'progress_activity' : 'play_arrow' }}</span>{{ ejecutando() ? 'Cargando…' : 'Ejecutar Búsqueda' }}
+        </button>
+      </div>
+    </div>
+    @if (avisoFiltros(); as a) {
+      <div class="pia-alert" [ngClass]="a.tipo" role="alert" style="margin: var(--m) 0 0">
+        <span class="icono" aria-hidden="true">error</span>
+        <div><strong>{{ a.titulo }}</strong><p>{{ a.texto }}</p></div>
+      </div>
+    }
+
+    @if (cargandoPrevia()) {
+      <div class="skeleton" style="margin-top: var(--m)"><i></i><i></i><i></i><i></i></div>
+    }
+    @if (previa(); as p) {
+      <div style="margin-top: var(--m)">
+        @if (p.sample.length === 0) {
+          <div class="vacio">
+            <span class="icono" aria-hidden="true">person_search</span>
+            <strong>Sin Resultados</strong>
+            <p class="ayuda">Apollo no encontró personas con estos filtros. Quite alguno y pruebe de nuevo.</p>
+          </div>
+        } @else {
+          <div class="tarjetas">
+            <article class="kpi ok"><div class="fila"><h3>Personas en Apollo</h3></div>
+              <div class="cifra"><b>{{ numero(p.totalEntries) }}</b> con estos filtros</div></article>
+            <article class="kpi" [class.ok]="p.newInSample > 0" [class.medio]="p.newInSample === 0"><div class="fila"><h3>Nuevas en la Muestra</h3></div>
+              <div class="cifra"><b>{{ p.newInSample }}</b> de {{ p.sample.length }}</div>
+              <dl><dt>Por Ejecución</dt><dd>Hasta 100 personas nuevas</dd></dl></article>
+          </div>
+          <div class="tabla-envoltura">
+            <table class="tabla">
+              <colgroup><col><col><col><col style="width:110px"><col style="width:110px"></colgroup>
+              <thead><tr><th>Nombre</th><th>Cargo</th><th>Empresa</th><th>¿Tiene Correo?</th><th>¿Nueva?</th></tr></thead>
+              <tbody>
+                @for (persona of p.sample; track $index) {
+                  <tr>
+                    <td>{{ [persona.firstName, persona.lastNameObfuscated].join(' ').trim() || '—' }}</td>
+                    <td [title]="persona.title ?? ''">{{ persona.title || '—' }}</td>
+                    <td [title]="persona.organizationName ?? ''">{{ persona.organizationName || '—' }}</td>
+                    <td class="centro"><span class="pia-label" [ngClass]="persona.hasEmail ? 'success' : ''">{{ persona.hasEmail ? 'Sí' : 'No' }}</span></td>
+                    <td class="centro"><span class="pia-label" [ngClass]="persona.alreadySeen ? '' : 'info'">{{ persona.alreadySeen ? 'Ya Vista' : 'Nueva' }}</span></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="ayuda" style="margin-top: var(--s)">Apollo no da apellido completo ni correo al buscar: los da al desbloquear a la persona.</p>
+        }
+      </div>
+    }
+  </div>
+}
+
+<!-- Avance de la ejecución -->
+@if (ejecucion(); as r) {
+  <div class="tarjeta" aria-live="polite">
+    <div class="tarjeta-cabeza">
+      <h2>Búsqueda #{{ r.id }}</h2>
+      <span class="pia-label" [ngClass]="clasesEstado[r.statusCode] ?? ''">{{ estados[r.statusCode] ?? r.statusCode }}</span>
+    </div>
+    <div class="tarjetas">
+      <article class="kpi ok"><div class="fila"><h3>1. En Apollo</h3></div>
+        <div class="cifra"><b>{{ numero(r.foundCount) }}</b> personas</div>
+        <dl><dt>Nuevas Traídas</dt><dd>{{ r.newCount }}</dd></dl></article>
+      <article class="kpi" [class.ok]="resultado(r, 'PENDIENTE') > 0" [class.medio]="resultado(r, 'PENDIENTE') === 0"><div class="fila"><h3>2. Por Decidir</h3></div>
+        <div class="cifra"><b>{{ resultado(r, 'PENDIENTE') }}</b> de {{ r.newCount }}</div>
+        <dl><dt>Descartadas</dt><dd>{{ descartadas(r) }}</dd></dl></article>
+      <article class="kpi" [class.ok]="resultado(r, 'CREADO') > 0" [class.medio]="resultado(r, 'CREADO') === 0"><div class="fila"><h3>3. Contactos con Borrador</h3></div>
+        <div class="cifra"><b>{{ resultado(r, 'CREADO') }}</b> en Correos por Aprobar</div>
+        <dl><dt>Sin Correo</dt><dd>{{ resultado(r, 'SIN_CORREO') }}</dd><dt>Excluidos</dt><dd>{{ resultado(r, 'EXCLUIDO') }}</dd></dl></article>
+    </div>
+    @if (enCurso(r)) {
+      <div class="pia-alert info"><span class="icono" aria-hidden="true">hourglass_top</span>
+        <div><strong>Buscando</strong><p>La búsqueda sigue en segundo plano y esta tarjeta se actualiza sola. Puede cambiar de pestaña.</p></div></div>
+    } @else if (r.errorDetail) {
+      <div class="pia-alert" [ngClass]="r.statusCode === '4' ? 'error' : 'warning'"><span class="icono" aria-hidden="true">{{ r.statusCode === '4' ? 'error' : 'warning' }}</span>
+        <div><strong>{{ r.statusCode === '4' ? 'La Búsqueda Falló' : 'Terminó con Observaciones' }}</strong><p>{{ r.errorDetail }}</p></div></div>
+    }
+    @if (!enCurso(r)) {
+      <div class="grupo-botones" style="margin-top: var(--m)">
+        @if (resultado(r, 'PENDIENTE') > 0) {
+          <button type="button" class="pia-btn primary" (click)="verResultados(r)">
+            <span class="icono" aria-hidden="true">how_to_reg</span>Elegir a Quién Desbloquear ({{ resultado(r, 'PENDIENTE') }})</button>
+        }
+        @if (resultado(r, 'CREADO') > 0) {
+          <button type="button" class="pia-btn secondary" (click)="irABandeja.emit()">
+            <span class="icono" aria-hidden="true">inbox</span>Ir a Correos por Aprobar</button>
+        }
+      </div>
+    }
+  </div>
+}
+
+<!-- Historial -->
+<div class="tarjeta">
+  <div class="tarjeta-cabeza">
+    <h2>Historial y Campañas</h2>
+    <button type="button" class="pia-btn tertiary" [disabled]="cargandoHistorial()" (click)="cargarHistorial(historial()?.number ?? 0)">
+      <span class="icono" aria-hidden="true">refresh</span>Actualizar</button>
+  </div>
+  @if (avisoHistorial(); as a) {
+    <div class="pia-alert" [ngClass]="a.tipo" role="status">
+      <span class="icono" aria-hidden="true">{{ a.tipo === 'error' ? 'error' : 'check_circle' }}</span>
+      <div><strong>{{ a.titulo }}</strong><p>{{ a.texto }}</p></div>
+    </div>
+  }
+  @if (cargandoHistorial() && !historial()) {
+    <div class="skeleton"><i></i><i></i><i></i><i></i></div>
+  }
+  @if (historial(); as h) {
+    @if (h.content.length === 0) {
+      <div class="vacio">
+        <span class="icono" aria-hidden="true">travel_explore</span>
+        <strong>Aún no Hay Búsquedas</strong>
+        <p class="ayuda">Elija los filtros arriba y ejecute la primera.</p>
+        @if (puedeEjecutar) {
+          <button type="button" class="pia-btn primary" (click)="irAFiltros()"><span class="icono" aria-hidden="true">add</span>Nueva Búsqueda</button>
+        }
+      </div>
+    } @else {
+      <div class="tabla-envoltura">
+        <table class="tabla tabla-historial">
+          <colgroup><col style="width:60px"><col style="width:auto"><col style="width:110px"><col style="width:90px"><col style="width:90px">
+            <col style="width:110px"><col style="width:100px"><col style="width:190px"><col style="width:110px"><col style="width:80px"></colgroup>
+          <thead><tr><th>#</th><th>Búsqueda</th><th>Fecha</th><th>En Apollo</th><th>Nuevas</th><th>Por Decidir</th>
+            <th>Contactos</th><th>Campaña</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody>
+            @for (r of h.content; track r.id) {
+              <tr>
+                <td class="derecha">{{ r.id }}</td>
+                <td [title]="r.naturalQuery ?? '(Solo filtros)'">{{ r.naturalQuery || '(Solo filtros)' }}</td>
+                <td>{{ partesFecha(r.createdDate).fecha }}</td>
+                <td class="derecha">{{ numero(r.foundCount) }}</td>
+                <td class="derecha">{{ r.newCount }}</td>
+                <td class="derecha">{{ resultado(r, 'PENDIENTE') }}</td>
+                <td class="derecha">{{ resultado(r, 'CREADO') }}</td>
+                <td>
+                  @if (r.parentSearchRunId) {
+                    <span class="ayuda">Automática de #{{ r.parentSearchRunId }}</span>
+                  } @else {
+                    @if (r.scheduled) { <span class="pia-label success">{{ frecuencias[r.frequency ?? ''] ?? 'Activa' }}</span> }
+                    @if (puedeEjecutar) {
+                      <button type="button" class="pia-btn tertiary" [disabled]="campanaOcupada() === r.id" (click)="cambiarCampana(r)"
+                              [title]="r.scheduled ? 'Desactivar la campaña' : 'Repetir ' + (r.frequency === 'WEEKLY' ? 'cada semana' : 'cada día hábil') + ' a las 6:00'">
+                        <span class="icono" aria-hidden="true">{{ r.scheduled ? 'block' : 'play_arrow' }}</span>{{ r.scheduled ? 'Desactivar' : 'Activar' }}</button>
+                    }
+                  }
+                </td>
+                <td class="centro"><span class="pia-label" [ngClass]="clasesEstado[r.statusCode] ?? ''">{{ estados[r.statusCode] ?? r.statusCode }}</span></td>
+                <td class="centro">
+                  <button type="button" class="btn-icono" title="Ver las personas y elegir a quién desbloquear" aria-label="Ver personas" (click)="verResultados(r)">
+                    <span class="icono" aria-hidden="true">visibility</span></button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="paginacion">
+        <span>Filas por página: 20 · {{ rango(h) }}</span>
+        <span>
+          <button type="button" class="btn-icono" title="Página anterior" aria-label="Página anterior" [disabled]="h.first" (click)="cargarHistorial(h.number - 1)">
+            <span class="icono" aria-hidden="true">chevron_left</span></button>
+          <button type="button" class="btn-icono" title="Página siguiente" aria-label="Página siguiente" [disabled]="h.last" (click)="cargarHistorial(h.number + 1)">
+            <span class="icono" aria-hidden="true">chevron_right</span></button>
+        </span>
+      </div>
+    }
+  }
+</div>
+
+<!-- Modal grande (estándar 6.6): las personas de la búsqueda, una tabla con acciones -->
+<dialog #drawer class="modal-l" aria-labelledby="pia-busqueda-titulo">
+  <div class="modal-cabeza">
+    <h2 id="pia-busqueda-titulo">Búsqueda #{{ runDrawer()?.id }}</h2>
+    <button type="button" class="btn-icono" title="Cerrar" aria-label="Cerrar" (click)="cerrarDrawer()"><span class="icono" aria-hidden="true">close</span></button>
+  </div>
+  <div class="modal-cuerpo">
+    @if (runDrawer(); as r) {
+      <div class="resumen-busqueda">
+        <div class="resumen-titulo">{{ r.naturalQuery || 'Búsqueda con filtros' }}</div>
+        <div class="resumen-fila"><span class="resumen-etiqueta"><span class="icono" aria-hidden="true">badge</span>Cargos</span>
+          <div class="chips-fijos">@for (c of filtrosDe(r)?.personTitles ?? []; track $index) { <span class="pia-label">{{ c }}</span> }
+            @if (!(filtrosDe(r)?.personTitles?.length)) { <span class="ayuda">Sin filtro</span> }</div></div>
+        <div class="resumen-fila"><span class="resumen-etiqueta"><span class="icono" aria-hidden="true">location_on</span>Ubicación</span>
+          <div class="chips-fijos">@for (c of filtrosDe(r)?.organizationLocations ?? []; track $index) { <span class="pia-label">{{ c }}</span> }
+            @if (!(filtrosDe(r)?.organizationLocations?.length)) { <span class="ayuda">Sin filtro</span> }</div></div>
+        <div class="resumen-fila"><span class="resumen-etiqueta"><span class="icono" aria-hidden="true">domain</span>Sectores</span>
+          <div class="chips-fijos">@for (c of sectoresDe(r); track $index) { <span class="pia-label">{{ c }}</span> }
+            @if (!sectoresDe(r).length) { <span class="ayuda">Sin filtro</span> }</div></div>
+      </div>
+    }
+
+    @if (errorDrawer()) {
+      <div class="pia-alert error" style="margin-top: var(--m)"><span class="icono" aria-hidden="true">error</span><div><strong>No se Pudo Cargar</strong><p>{{ errorDrawer() }}</p></div></div>
+    } @else if (filasDrawer() === null) {
+      <div class="skeleton" style="margin-top: var(--m)"><i></i><i></i><i></i><i></i></div>
+    } @else if (filasDrawer()!.length === 0) {
+      <div class="vacio"><span class="icono" aria-hidden="true">group_off</span><strong>Sin Personas Nuevas</strong>
+        <p class="ayuda">Todas las personas de esta búsqueda ya se habían procesado antes.</p></div>
+    } @else {
+      <div class="conteos-resumen">
+        <div class="dato-resumen"><b>{{ numero(filasDrawer()!.length) }}</b><span>personas</span></div>
+        <div class="dato-resumen" [class.destacado]="conteo('PENDIENTE') > 0"><b>{{ conteo('PENDIENTE') }}</b><span>por decidir</span></div>
+        <div class="dato-resumen"><b>{{ conteo('CREADO') }}</b><span>desbloqueadas</span></div>
+        <div class="dato-resumen"><b>{{ conteo('DESCARTADO_PM', 'DESCARTADO_IA') }}</b><span>descartadas</span></div>
+        @if (conteo('SIN_CORREO', 'EXCLUIDO') > 0) {
+          <div class="dato-resumen"><b>{{ conteo('SIN_CORREO', 'EXCLUIDO') }}</b><span>sin contacto</span></div>
+        }
+      </div>
+      @if (avisoDrawer(); as a) {
+        <div class="pia-alert" [ngClass]="a.tipo" role="status" style="margin: 0 0 var(--m)">
+          <span class="icono" aria-hidden="true">{{ a.tipo === 'error' ? 'error' : 'check_circle' }}</span>
+          <div><strong>{{ a.titulo }}</strong><p>{{ a.texto }}</p></div>
+        </div>
+      }
+      <div class="barra-buscador">
+        <span class="icono" aria-hidden="true">search</span>
+        <input type="search" [(ngModel)]="filtroPersonas" name="filtroPersonas" aria-label="Filtrar personas"
+               placeholder="Filtrar por empresa, nombre o cargo (ej.: Sanitas)">
+        <span class="ayuda">{{ filtroPersonas.trim() ? 'Mostrando ' + personasVisibles().length + ' de ' + filasDrawer()!.length : filasDrawer()!.length + ' personas' }}</span>
+      </div>
+      @if (desbloqueables().length) {
+        <div class="barra-acciones barra-seleccion">
+          <p class="ayuda">{{ seleccionadas().length ? seleccionadas().length + ' seleccionadas' : 'Marque a varias personas para desbloquearlas juntas, o use el botón de cada fila.' }}</p>
+          <button type="button" class="pia-btn primary" [class.cargando]="!!progresoDesbloqueo()"
+                  [disabled]="!seleccionadas().length || personaOcupada() !== null" (click)="desbloquearSeleccionadas()">
+            <span class="icono" aria-hidden="true">{{ progresoDesbloqueo() ? 'progress_activity' : 'lock_open' }}</span>{{ progresoDesbloqueo() ? 'Desbloqueando ' + progresoDesbloqueo() : 'Desbloquear Seleccionadas' }}</button>
+        </div>
+      }
+      <div class="tabla-envoltura">
+        <table class="tabla tabla-personas">
+          <colgroup><col style="width:120px"><col><col style="width:120px"><col style="width:210px"></colgroup>
+          <thead><tr>
+            <th class="centro">
+              @if (desbloqueables().length) {
+                <label class="check-todo" title="Seleccionar a todas las personas por decidir">
+                  <input type="checkbox" aria-label="Seleccionar todo"
+                         [checked]="todasSeleccionadas()" [disabled]="personaOcupada() !== null" (change)="seleccionarTodas($any($event.target).checked)">
+                  <span>Seleccionar todo</span>
+                </label>
+              }
+            </th>
+            <th>Persona</th><th>Estado</th><th>Acciones</th>
+          </tr></thead>
+          <tbody>
+            @for (f of personasVisibles(); track f.id) {
+              <tr>
+                <td class="centro">
+                  @if (f.result === 'PENDIENTE' && puedeEjecutar) {
+                    <input type="checkbox" [attr.aria-label]="'Seleccionar ' + (nombre(f) || 'persona')" [checked]="seleccionPersonas().has(f.id)"
+                           [disabled]="personaOcupada() !== null" (change)="alternarPersona(f.id)">
+                  }
+                </td>
+                <td>
+                  @if (nombre(f) || f.title || f.organizationName) {
+                    <strong>@for (p of resaltar(nombre(f) || '(Sin nombre)'); track $index) {@if (p.marcado) {<mark>{{ p.texto }}</mark>} @else {<span>{{ p.texto }}</span>}}</strong>
+                    <div class="ayuda">@for (p of resaltar(f.title); track $index) {@if (p.marcado) {<mark>{{ p.texto }}</mark>} @else {<span>{{ p.texto }}</span>}}@if (f.title && f.organizationName) {<span> · </span>}@for (p of resaltar(f.organizationName); track $index) {@if (p.marcado) {<mark>{{ p.texto }}</mark>} @else {<span>{{ p.texto }}</span>}}</div>
+                    @if (f.result === 'PENDIENTE' && f.hasEmail === false) {
+                      <div class="ayuda">Apollo indica que no tiene correo</div>
+                    }
+                  } @else {
+                    <span class="ayuda">No se guardan datos de quien no se contacta</span>
+                  }
+                </td>
+                <td><span class="pia-label" [ngClass]="resultadosTexto[f.result]?.clase ?? ''">{{ resultadosTexto[f.result]?.texto ?? f.result }}</span></td>
+                <td>
+                  @if (f.result === 'PENDIENTE' && puedeEjecutar) {
+                    <div class="grupo-botones sin-salto">
+                      <button type="button" class="pia-btn primary" [class.cargando]="personaOcupada() === f.id" [disabled]="personaOcupada() !== null"
+                              title="Conseguir el correo, crear el contacto y redactar (gasta créditos)" (click)="decidir(f, 'unlock')">
+                        <span class="icono" aria-hidden="true">{{ personaOcupada() === f.id ? 'progress_activity' : 'lock_open' }}</span>Desbloquear</button>
+                      <button type="button" class="btn-icono" title="Descartar (no gasta créditos)" aria-label="Descartar" [disabled]="personaOcupada() !== null"
+                              (click)="decidir(f, 'discard')"><span class="icono" aria-hidden="true">block</span></button>
+                    </div>
+                  } @else if (f.result === 'CREADO') {
+                    <button type="button" class="pia-btn tertiary" (click)="irAPorAprobar()"><span class="icono" aria-hidden="true">inbox</span>Correos por Aprobar</button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="4" class="centro">
+                <span class="ayuda">Ninguna persona coincide con "{{ filtroPersonas.trim() }}".</span>
+                <button type="button" class="pia-btn secondary" (click)="limpiarFiltroPersonas()"><span class="icono" aria-hidden="true">cleaning_services</span>Limpiar Filtros</button>
+              </td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+  <div class="modal-pie">
+    <button type="button" class="pia-btn tertiary" (click)="cerrarDrawer()"><span class="icono" aria-hidden="true">close</span>Cerrar</button>
+  </div>
+</dialog>
+
+<!-- Toast (estándar 6.9): arriba a la derecha, con barra de progreso y botón cerrar. Popover manual: queda sobre los modales. -->
+<div #toastEl popover="manual" class="toast" [ngClass]="toast()?.tipo ?? 'info'" role="status" aria-live="polite">
+  @if (toast(); as t) {
+    <div class="toast-cuerpo">
+      <span class="icono toast-icono" aria-hidden="true">{{ t.tipo === 'success' ? 'check_circle' : t.tipo === 'error' ? 'error' : t.tipo === 'warning' ? 'warning' : 'info' }}</span>
+      <div class="toast-texto"><strong>{{ t.titulo }}</strong><p>{{ t.texto }}</p></div>
+      <button type="button" class="btn-icono" title="Cerrar" aria-label="Cerrar" (click)="cerrarToast()"><span class="icono" aria-hidden="true">close</span></button>
+    </div>
+    <i class="toast-barra"></i>
+  }
+</div>
+
+<!-- Confirmation Dialog -->
+<dialog #dialogo class="dialogo" (cancel)="alCancelarDialogo($event)">
+  @if (confirmacion(); as c) {
+    <div class="dialogo-cuerpo">
+      <span class="dialogo-icono info" aria-hidden="true">i</span>
+      <h3>{{ c.titulo }}</h3>
+      <p>{{ c.texto }}</p>
+    </div>
+    <div class="acciones-formulario">
+      <button type="button" class="pia-btn secondary" (click)="cerrarDialogo(false)"><span class="icono" aria-hidden="true">close</span>Cancelar</button>
+      <button type="button" class="pia-btn primary" (click)="cerrarDialogo(true)"><span class="icono" aria-hidden="true">{{ c.icono }}</span>{{ c.boton }}</button>
+    </div>
+  }
+</dialog>

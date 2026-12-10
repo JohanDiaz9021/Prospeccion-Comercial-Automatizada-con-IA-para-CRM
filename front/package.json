@@ -1,0 +1,13 @@
+{
+  "name": "prospeccion-ia-front-local",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Copia de la pantalla Prospección IA de mf-cotizaciones, envuelta en una app Angular mínima para probarla sola. Solo desarrollo.",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve --port 4400 --proxy-config proxy.conf.json",
+    "start:local": "ng serve --port 4400 --proxy-config proxy.conf.json",
+    "build": "ng build",
+    "test": "ng test"
+  }
+}

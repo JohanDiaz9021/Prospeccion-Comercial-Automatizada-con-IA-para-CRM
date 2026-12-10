@@ -1,0 +1,303 @@
+<div id="pia-cfg-arriba" class="cfg-encabezado">
+  <div>
+    <h2>Configuración del Robot</h2>
+    <p class="descripcion">Cada vez que guarda se crea una versión nueva y la anterior queda en el historial. Las búsquedas nuevas usan la vigente.</p>
+  </div>
+  @if (vigente(); as v) {
+    <span class="pia-label ok" [title]="'Guardada por ' + (v.createdBy ?? '—')">
+      Versión Vigente #{{ v.id }} · {{ partesFecha(v.createdDate).fecha }}</span>
+  } @else if (!cargando() && !errorCarga()) {
+    <span class="pia-label medio">Sin Guardar (Valores por Defecto)</span>
+  }
+</div>
+
+@if (soloLectura) {
+  <div class="pia-alert info" role="status">
+    <span class="icono" aria-hidden="true">lock</span>
+    <div><strong>Solo Lectura</strong><p>Puede ver la configuración y su historial, pero cambiarla requiere el permiso de configurar Prospección IA.</p></div>
+  </div>
+}
+
+@if (aviso(); as a) {
+  <div class="pia-alert" [ngClass]="a.tipo" [attr.role]="a.tipo === 'error' ? 'alert' : 'status'">
+    <span class="icono" aria-hidden="true">{{ a.tipo === 'error' ? 'error' : a.tipo === 'warning' ? 'warning' : a.tipo === 'info' ? 'info' : 'check_circle' }}</span>
+    <div>
+      <strong>{{ a.titulo }}</strong><p>{{ a.texto }}</p>
+      @if (a.lista?.length) {
+        <ul class="lista-problemas">
+          @for (p of problemas(); track $index) {
+            <li><button type="button" class="enlace" (click)="ir(p.seccion)">{{ p.texto }}</button></li>
+          }
+        </ul>
+      }
+      @if (conflicto()) {
+        <button type="button" class="pia-btn secondary" style="margin-top: var(--s)" (click)="cargar()">
+          <span class="icono" aria-hidden="true">refresh</span>Recargar la Vigente</button>
+      }
+    </div>
+  </div>
+}
+
+@if (cargando()) {
+  <div class="tarjeta"><div class="skeleton"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+} @else if (errorCarga()) {
+  <div class="pia-alert error" role="alert">
+    <span class="icono" aria-hidden="true">error</span>
+    <div><strong>No se Pudo Cargar la Configuración</strong><p>{{ errorCarga() }}</p>
+      <button type="button" class="pia-btn secondary" style="margin-top: var(--s)" (click)="cargar()">
+        <span class="icono" aria-hidden="true">refresh</span>Intentar de Nuevo</button></div>
+  </div>
+} @else if (form) {
+  <nav class="indice" aria-label="Secciones de la configuración">
+    @for (s of secciones; track s[0]) {
+      <button type="button" class="chip" [class.con-error]="tieneProblema(s[0])" (click)="ir(s[0])">
+        @if (tieneProblema(s[0])) { <span class="icono" aria-hidden="true">error</span> }{{ s[1] }}</button>
+    }
+  </nav>
+
+  <fieldset class="cfg-formulario" [disabled]="soloLectura" (input)="revisar()" (change)="revisar()">
+    <legend class="oculto-visual">Configuración de Prospección IA</legend>
+
+    <!-- Límites y envío -->
+    <section id="pia-cfg-limites" class="tarjeta" [class.con-error]="tieneProblema('pia-cfg-limites')">
+      <div class="tarjeta-cabeza"><h2>Límites y Envío</h2></div>
+      <div class="fila-campos">
+        <label class="campo"><span class="campo-etiqueta">Correos por Día
+          <span class="icono info" aria-hidden="true" title="Por buzón. Se sube poco a poco durante el calentamiento del buzón (tarea 1.12). Vacío = valor de arranque.">info</span></span>
+          <input type="number" class="ancho-8" min="0" step="1" [(ngModel)]="limiteDiario" name="limiteDiario">
+          <small class="ayuda">Vacío = valor de arranque.</small></label>
+        <label class="campo"><span class="campo-etiqueta">Segundos entre Correos</span>
+          <input type="number" class="ancho-8" min="0" step="1" [(ngModel)]="espaciado" name="espaciado">
+          <small class="ayuda">Espera mínima entre envíos.</small></label>
+        <label class="campo"><span class="campo-etiqueta">LinkedIn de la Empresa
+          <span class="icono info" aria-hidden="true" title="Opcional. Va en el pie de cada correo. Debe empezar por https://">info</span></span>
+          <input type="url" class="ancho-60" maxlength="500" placeholder="https://www.linkedin.com/company/…" [(ngModel)]="linkedin" name="linkedin">
+          <small class="ayuda">Opcional, va en el pie del correo.</small></label>
+      </div>
+    </section>
+
+    <!-- Qué vendemos -->
+    <section id="pia-cfg-empresa" class="tarjeta" [class.con-error]="tieneProblema('pia-cfg-empresa')">
+      <div class="tarjeta-cabeza">
+        <div><h2>Qué Vendemos</h2><p class="ayuda">Gemini lo usa para elegir qué ofrecerle a cada persona en el correo.</p></div>
+        @if (form.version != null) { <span class="pia-label">Perfil v{{ form.version }}</span> }
+      </div>
+      <div class="fila-campos">
+        <label class="campo"><span class="campo-etiqueta">Nombre de la Empresa <span class="obligatorio">*</span></span>
+          <input class="ancho-30" maxlength="100" required [(ngModel)]="form.empresa.nombre" name="empresaNombre"
+                 [attr.aria-invalid]="!form.empresa.nombre.trim()"></label>
+        <label class="campo crece"><span class="campo-etiqueta">Descripción</span>
+          <input class="ancho-lleno" maxlength="300" [(ngModel)]="form.empresa.descripcion" name="empresaDescripcion"
+                 placeholder="Ej.: Empresa colombiana de servicios tecnológicos."></label>
+      </div>
+      <label class="campo" style="margin-top: var(--s)"><span class="campo-etiqueta">Propuesta de Valor</span>
+        <textarea rows="3" maxlength="1000" [(ngModel)]="form.empresa.propuesta" name="empresaPropuesta"
+                  placeholder="Qué problema resuelve la empresa y para quién, en dos o tres frases."></textarea></label>
+
+      <h3 class="subtitulo">Servicios <span class="contador">{{ form.servicios.length }}</span></h3>
+      @for (s of form.servicios; track $index; let i = $index) {
+        <div class="fila-lista">
+          <label class="campo"><span class="campo-etiqueta">Servicio <span class="obligatorio">*</span></span>
+            <input class="ancho-30" maxlength="120" [(ngModel)]="s.name" name="servicioNombre{{ i }}" [attr.aria-invalid]="!s.name.trim()"></label>
+          <label class="campo crece"><span class="campo-etiqueta">Qué Resuelve</span>
+            <textarea rows="2" maxlength="500" [(ngModel)]="s.solves" name="servicioResuelve{{ i }}"></textarea></label>
+          <label class="campo crece"><span class="campo-etiqueta">Para Quién</span>
+            <textarea rows="2" maxlength="300" [(ngModel)]="s.bestFor" name="servicioQuien{{ i }}"></textarea></label>
+          <button type="button" class="btn-icono quitar" title="Quitar el servicio" [attr.aria-label]="'Quitar el servicio ' + (s.name || i + 1)"
+                  (click)="quitarServicio(i)"><span class="icono" aria-hidden="true">delete_outline</span></button>
+        </div>
+      } @empty {
+        <p class="ayuda">Sin servicios. Agregue al menos uno.</p>
+      }
+      <button type="button" class="pia-btn tertiary" [disabled]="form.servicios.length >= 15" (click)="agregarServicio()">
+        <span class="icono" aria-hidden="true">add</span>Agregar Servicio</button>
+    </section>
+
+    <!-- Exclusiones -->
+    <section id="pia-cfg-exclusiones" class="tarjeta" [class.con-error]="tieneProblema('pia-cfg-exclusiones')">
+      <div class="tarjeta-cabeza">
+        <div><h2>Exclusiones</h2><p class="ayuda">Se aplican antes de Gemini: no gastan créditos. Un dominio por línea (ej.: empresa.com.co). Bajas, rebotes y los que ya están en el CRM se excluyen solos.</p></div>
+      </div>
+      <div class="filtros-texto">
+        <label class="campo"><span class="campo-etiqueta">Dominios de Competidores <span class="contador">{{ lineasDe(form.exclusiones.competidores) }}</span></span>
+          <textarea [rows]="filas(form.exclusiones.competidores, 4)" class="codigo" [(ngModel)]="form.exclusiones.competidores" name="competidores" placeholder="competidor.com"></textarea></label>
+        <label class="campo"><span class="campo-etiqueta">Empresas Excluidas <span class="contador">{{ lineasDe(form.exclusiones.excluidas) }}</span></span>
+          <textarea [rows]="filas(form.exclusiones.excluidas, 4)" class="codigo" [(ngModel)]="form.exclusiones.excluidas" name="excluidas" placeholder="no-contactar.com.co"></textarea></label>
+        <label class="campo"><span class="campo-etiqueta">Dominios Propios
+          <span class="icono info" aria-hidden="true" title="Correos de la propia empresa: sus colaboradores nunca se contactan.">info</span>
+          <span class="contador">{{ lineasDe(form.exclusiones.propios) }}</span></span>
+          <textarea [rows]="filas(form.exclusiones.propios, 4)" class="codigo" [(ngModel)]="form.exclusiones.propios" name="propios"></textarea></label>
+        <label class="campo"><span class="campo-etiqueta">Correos Personales
+          <span class="icono info" aria-hidden="true" title="Dominios de correo gratuito: un correo así se descarta al conseguirlo.">info</span>
+          <span class="contador">{{ lineasDe(form.exclusiones.gratuitos) }}</span></span>
+          <textarea [rows]="filas(form.exclusiones.gratuitos, 4)" class="codigo" [(ngModel)]="form.exclusiones.gratuitos" name="gratuitos"></textarea></label>
+      </div>
+      <label class="campo" style="margin-top: var(--m)"><span class="campo-etiqueta">Días para Volver a Contactar una Empresa <span class="obligatorio">*</span></span>
+        <input type="number" class="ancho-8" min="0" max="3650" step="1" [(ngModel)]="form.exclusiones.diasRecontacto" name="diasRecontacto"
+               [attr.aria-invalid]="form.exclusiones.diasRecontacto == null">
+        <small class="ayuda">Una empresa contactada en ese plazo no se vuelve a contactar.</small></label>
+    </section>
+
+    <!-- Mensaje base -->
+    <section id="pia-cfg-mensaje" class="tarjeta" [class.con-error]="tieneProblema('pia-cfg-mensaje')">
+      <div class="tarjeta-cabeza">
+        <div><h2>Mensaje Base</h2><p class="ayuda">Gemini lo adapta a cada persona: mantiene la estructura, la firma y los datos, y cambia el saludo y el servicio que ofrece.</p></div>
+      </div>
+      <textarea rows="14" [attr.maxlength]="maxMensaje" [(ngModel)]="mensaje" name="mensaje"
+                [attr.aria-invalid]="mensaje.length > maxMensaje || marcaPendiente(mensaje)"></textarea>
+      <div class="pie-campo">
+        <span [class.error-campo]="!mensaje.trim() || marcaPendiente(mensaje)">
+          {{ !mensaje.trim() ? 'Vacío: no se podrán redactar correos.' : marcaPendiente(mensaje) ? 'Tiene marcas [validar]: no se podrá guardar.' : '' }}</span>
+        <span class="contador">{{ numero(mensaje.length) }} de {{ numero(maxMensaje) }}</span>
+      </div>
+    </section>
+  </fieldset>
+
+  <!-- Historial -->
+  <section id="pia-cfg-historial" class="tarjeta">
+    <div class="tarjeta-cabeza">
+      <h2>Historial de Versiones</h2>
+      <button type="button" class="pia-btn tertiary" [disabled]="cargandoHistorial()" (click)="cargarHistorial(historial()?.number ?? 0)">
+        <span class="icono" aria-hidden="true">refresh</span>Actualizar</button>
+    </div>
+    @if (errorHistorial()) {
+      <div class="pia-alert error" role="alert"><span class="icono" aria-hidden="true">error</span>
+        <div><strong>No se Pudo Cargar el Historial</strong><p>{{ errorHistorial() }}</p></div></div>
+    }
+    @if (cargandoHistorial() && !historial()) {
+      <div class="skeleton"><i></i><i></i><i></i></div>
+    }
+    @if (!errorHistorial() && historial(); as h) {
+      @if (h.content.length === 0) {
+        <div class="vacio"><span class="icono" aria-hidden="true">history</span><strong>Sin Versiones</strong>
+          <p class="ayuda">Aún no se ha guardado la configuración.</p></div>
+      } @else {
+        <div class="tabla-envoltura">
+          <table class="tabla tabla-historial tabla-cfg">
+            <colgroup><col style="width:90px"><col style="width:110px"><col><col style="width:90px">
+              <col style="width:130px"><col style="width:120px"><col style="width:80px"></colgroup>
+            <thead><tr><th>Versión</th><th>Fecha</th><th>Guardó</th><th>Perfil</th><th>Correos por Día</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <tbody>
+              @for (v of h.content; track v.id) {
+                <tr>
+                  <td class="centro mono">#{{ v.id }}</td>
+                  <td>{{ partesFecha(v.createdDate).fecha }}</td>
+                  <td [title]="v.createdBy ?? ''">{{ v.createdBy || '—' }}</td>
+                  <td class="centro">{{ v.profileVersion != null ? 'v' + v.profileVersion : '—' }}</td>
+                  <td class="derecha">{{ v.dailySendLimit ?? 'Arranque' }}</td>
+                  <td class="centro">@if (v.active) { <span class="pia-label success">Vigente</span> } @else { <span class="pia-label">Anterior</span> }</td>
+                  <td class="centro">
+                    <button type="button" class="btn-icono" title="Ver esta versión" [attr.aria-label]="'Ver la versión ' + v.id" (click)="verVersion(v)">
+                      <span class="icono" aria-hidden="true">visibility</span></button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="paginacion">
+          <span>Filas por página: 20 · {{ rango(h) }}</span>
+          <span>
+            <button type="button" class="btn-icono" title="Página anterior" aria-label="Página anterior" [disabled]="h.first" (click)="cargarHistorial(h.number - 1)">
+              <span class="icono" aria-hidden="true">chevron_left</span></button>
+            <button type="button" class="btn-icono" title="Página siguiente" aria-label="Página siguiente" [disabled]="h.last" (click)="cargarHistorial(h.number + 1)">
+              <span class="icono" aria-hidden="true">chevron_right</span></button>
+          </span>
+        </div>
+      }
+    }
+  </section>
+
+  <!-- Avanzado -->
+  <section id="pia-cfg-avanzado" class="tarjeta" [class.con-error]="tieneProblema('pia-cfg-avanzado') || !!errorPerfil()">
+    <details [open]="!!errorPerfil()">
+      <summary><h2>Avanzado: Perfil en JSON</h2></summary>
+      <p class="ayuda" style="margin: var(--s) 0">El perfil completo como lo lee Gemini. Sirve para copiarlo o para pegar uno aprobado (docs/negocio/perfil-de-interes.json) y pasarlo al formulario.</p>
+      @if (errorPerfil()) {
+        <div class="pia-alert error" role="alert"><span class="icono" aria-hidden="true">error</span>
+          <div><strong>El Perfil Guardado no se Pudo Leer</strong><p>{{ errorPerfil() }} Corríjalo aquí y use "Aplicar al Formulario".</p></div></div>
+      }
+      @if (avisoAvanzado(); as a) {
+        <div class="pia-alert" [ngClass]="a.tipo" role="status"><span class="icono" aria-hidden="true">{{ a.tipo === 'error' ? 'error' : 'check_circle' }}</span>
+          <div><strong>{{ a.titulo }}</strong><p>{{ a.texto }}</p></div></div>
+      }
+      <textarea rows="16" class="codigo" spellcheck="false" [attr.maxlength]="20000" [(ngModel)]="jsonAvanzado" name="jsonAvanzado"
+                [readonly]="soloLectura"></textarea>
+      <div class="grupo-botones" style="margin-top: var(--s)">
+        <button type="button" class="pia-btn secondary" (click)="verJsonActual()">
+          <span class="icono" aria-hidden="true">data_object</span>Ver el JSON del Formulario</button>
+        @if (!soloLectura) {
+          <button type="button" class="pia-btn secondary" (click)="aplicarJson()">
+            <span class="icono" aria-hidden="true">upload</span>Aplicar al Formulario</button>
+        }
+      </div>
+    </details>
+  </section>
+
+  @if (!soloLectura) {
+    <div class="barra-guardar" [class.con-cambios]="hayCambios()">
+      <span class="ayuda">
+        @if (hayCambios()) { <span class="pia-label medio">Cambios sin Guardar</span> } @else { Sin cambios. }
+      </span>
+      <div class="grupo-botones">
+        <button type="button" class="pia-btn secondary" [disabled]="!hayCambios() || guardando()" (click)="descartar()">
+          <span class="icono" aria-hidden="true">close</span>Descartar Cambios</button>
+        <button type="button" class="pia-btn primary" [class.cargando]="guardando()" [disabled]="!hayCambios() || guardando() || conflicto()" (click)="guardar()">
+          <span class="icono" aria-hidden="true">{{ guardando() ? 'progress_activity' : 'save' }}</span>{{ guardando() ? 'Cargando…' : 'Guardar Versión Nueva' }}</button>
+      </div>
+    </div>
+  }
+}
+
+<!-- Drawer: una versión del historial -->
+<dialog #drawer class="drawer" aria-labelledby="pia-cfg-version-titulo">
+  <div class="drawer-cabeza">
+    <h2 id="pia-cfg-version-titulo">Versión #{{ versionDrawer()?.id }}</h2>
+    <button type="button" class="btn-icono" title="Cerrar" aria-label="Cerrar" (click)="cerrarDrawer()"><span class="icono" aria-hidden="true">close</span></button>
+  </div>
+  <div class="drawer-cuerpo">
+    @if (versionDrawer(); as v) {
+      <dl class="solo-lectura">
+        <dt>Fecha</dt><dt>Guardó</dt>
+        <dd>{{ partesFecha(v.createdDate).fecha }}</dd><dd>{{ v.createdBy || '—' }}</dd>
+        <dt>Perfil</dt><dt>Correos por Día</dt>
+        <dd>{{ v.profileVersion != null ? 'v' + v.profileVersion : '—' }}{{ v.companyName ? ' · ' + v.companyName : '' }}</dd><dd>{{ v.dailySendLimit ?? 'De arranque' }}</dd>
+        <dt>Segundos entre Correos</dt><dt></dt>
+        <dd>{{ v.minSpacingSeconds ?? 'De arranque' }}</dd><dd></dd>
+      </dl>
+    }
+    @if (errorDrawer()) {
+      <div class="pia-alert error seccion-drawer"><span class="icono" aria-hidden="true">error</span><div><strong>No se Pudo Cargar</strong><p>{{ errorDrawer() }}</p></div></div>
+    } @else if (!contenidoDrawer()) {
+      <div class="skeleton seccion-drawer"><i></i><i></i><i></i><i></i></div>
+    } @else {
+      <div class="seccion-drawer"><h3>Mensaje Base</h3>
+        <pre class="vista-texto">{{ contenidoDrawer()!.baseMessage || '(Vacío)' }}</pre></div>
+      <div class="seccion-drawer"><h3>Perfil de Interés</h3>
+        <pre class="vista-texto codigo">{{ perfilLegible(contenidoDrawer()!.profileOfInterest) || '(Vacío)' }}</pre></div>
+    }
+  </div>
+  <div class="drawer-pie">
+    <button type="button" class="pia-btn secondary" (click)="cerrarDrawer()"><span class="icono" aria-hidden="true">close</span>Cerrar</button>
+    @if (!soloLectura && contenidoDrawer() && !versionDrawer()?.active) {
+      <button type="button" class="pia-btn primary" (click)="usarVersion()"
+              title="La carga en el formulario sin guardar: revísela y guárdela como versión nueva">
+        <span class="icono" aria-hidden="true">history</span>Cargar en el Formulario</button>
+    }
+  </div>
+</dialog>
+
+<!-- Confirmation Dialog -->
+<dialog #dialogo class="dialogo" (cancel)="alCancelarDialogo($event)">
+  @if (confirmacion(); as c) {
+    <div class="dialogo-cuerpo">
+      <span class="dialogo-icono aviso" aria-hidden="true">!</span>
+      <h3>{{ c.titulo }}</h3>
+      <p>{{ c.texto }}</p>
+    </div>
+    <div class="acciones-formulario">
+      <button type="button" class="pia-btn secondary" (click)="cerrarDialogo(false)"><span class="icono" aria-hidden="true">close</span>Cancelar</button>
+      <button type="button" class="pia-btn primary" (click)="cerrarDialogo(true)"><span class="icono" aria-hidden="true">{{ c.icono }}</span>{{ c.boton }}</button>
+    </div>
+  }
+</dialog>

@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/styles.scss"],
+  "sourcesContent": ["/* La pantalla trae sus propios estilos (todo anidado en .pia). Aquí solo el fondo de la página. */\nhtml, body { margin: 0; padding: 0; background: #f5f6f8; }\n"],
+  "mappings": ";;;AACA;AAAA;AAAa,UAAA;AAAW,WAAA;AAAY,cAAA;;",
+  "names": []
+}

@@ -4,6 +4,8 @@
 
 > En una frase: la persona de comercial describe a quién busca ("gerentes de TI de clínicas en Bogotá"), el sistema trae candidatos sin gastar créditos, ella elige a quién desbloquear, la IA redacta el correo, ella lo aprueba y el sistema lo envía, lee las respuestas y le pasa los interesados al vendedor.
 
+![Pestaña Buscar de Prospección IA: la persona escribe a quién quiere encontrar y la IA lo convierte en filtros](docs/img/prospeccion-ia-buscar.png)
+
 ### De un vistazo
 
 | | |

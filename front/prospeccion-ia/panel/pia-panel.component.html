@@ -1,0 +1,102 @@
+@if (soloResumen) {
+<div class="tarjeta">
+  <div class="fila-campos">
+    <label class="campo"><span class="campo-etiqueta">Mes</span>
+      <select [(ngModel)]="mesSemana" name="mesSemana" (ngModelChange)="alCambiarMes()">
+        @for (m of mesesSemana; track m.valor) { <option [value]="m.valor">{{ m.texto }}</option> }
+      </select></label>
+    <label class="campo"><span class="campo-etiqueta">Semana</span>
+      <select [(ngModel)]="numeroSemana" name="numeroSemana" (ngModelChange)="buscarSemana()">
+        @for (s of semanasDelMes(); track s.numero) { <option [ngValue]="s.numero">{{ s.texto }}</option> }
+      </select></label>
+    <div class="grupo-botones">
+      <button type="button" class="pia-btn secondary" (click)="limpiarSemana()">
+        <span class="icono" aria-hidden="true">cleaning_services</span>Limpiar Filtros</button>
+      @if (puedeConfigurar) {
+        <button type="button" class="pia-btn secondary" [class.cargando]="enviandoResumen()" [disabled]="enviandoResumen()" (click)="enviarResumen()"
+                title="Envía por correo el resumen de la semana pasada a quienes lo reciben cada lunes">
+          <span class="icono" aria-hidden="true">{{ enviandoResumen() ? 'progress_activity' : 'send' }}</span>{{ enviandoResumen() ? 'Enviando…' : 'Enviar Resumen Semanal' }}</button>
+      }
+    </div>
+  </div>
+  @if (avisoResumen(); as a) {
+    <div class="pia-alert" [ngClass]="a.tipo" role="status" style="margin: var(--m) 0 0">
+      <span class="icono" aria-hidden="true">{{ a.tipo === 'error' ? 'error' : a.tipo === 'warning' ? 'warning' : 'check_circle' }}</span>
+      <div><strong>{{ a.titulo }}</strong><p>{{ a.texto }}</p></div>
+    </div>
+  }
+</div>
+<div class="tarjeta resumen-semana" aria-live="polite">
+  @if (resumenSemana(); as s) {
+    <p class="ayuda">Del {{ partesFecha(s.from).fecha }} al {{ partesFecha(s.to).fecha }}{{ esSemanaEnCurso() ? ' (va hasta hoy)' : '' }}</p>
+    <div class="cifras-semana">
+      <div><b>{{ numero(s.searchRuns) }}</b><span>búsquedas</span></div>
+      <div><b>{{ numero(s.funnel.contacts) }}</b><span>contactos desbloqueados</span></div>
+      <div><b>{{ numero(s.funnel.approved) }}</b><span>correos aprobados</span></div>
+      <div><b>{{ numero(s.funnel.sent) }}</b><span>correos enviados</span></div>
+      <div><b>{{ numero(s.funnel.replied) }}</b><span>respondieron</span></div>
+      <div><b>{{ numero(s.funnel.handedOff) }}</b><span>pasaron al vendedor</span></div>
+      <div><b>{{ numero(s.outcomes.bounced) }}</b><span>rebotes</span></div>
+      <div><b>{{ numero(s.outcomes.unsubscribed) }}</b><span>bajas</span></div>
+    </div>
+    <h3 class="titulo-embudo">Embudo de la Semana</h3>
+    <div class="embudo-semana" role="list">
+      @for (paso of embudoSemana(s); track paso.etiqueta) {
+        <div class="paso" role="listitem" [title]="paso.etiqueta + ': ' + paso.valor">
+          <span class="etiqueta">{{ paso.etiqueta }}</span>
+          <span class="pista"><i [style.width.%]="paso.ancho"></i></span>
+          <span class="valor"><b>{{ numero(paso.valor) }}</b>{{ paso.tasa === null ? '' : ' · ' + paso.tasa + '%' }}</span>
+        </div>
+      }
+    </div>
+    <p class="ayuda">El porcentaje es sobre el paso anterior.</p>
+    <h3 class="titulo-embudo">Tasas de la Semana</h3>
+    <div class="tarjetas tasas">
+      <article class="kpi"><div class="fila"><h3>Calificación</h3></div>
+        <div class="cifra"><b>{{ porcentaje(s.rates.qualification) }}</b> de {{ numero(s.funnel.processed) }} nuevas</div></article>
+      <article class="kpi"><div class="fila"><h3>Aprobación</h3></div>
+        <div class="cifra"><b>{{ porcentaje(s.rates.approval) }}</b> de {{ numero(s.funnel.drafted) }} borradores</div></article>
+      <article class="kpi"><div class="fila"><h3>Respuesta</h3></div>
+        <div class="cifra"><b>{{ porcentaje(s.rates.reply) }}</b> de {{ numero(s.funnel.sent) }} enviados</div></article>
+      <article class="kpi" [ngClass]="claseTasa(s.rates.bounce, 2, 5)"><div class="fila"><h3>Rebote</h3></div>
+        <div class="cifra"><b>{{ porcentaje(s.rates.bounce) }}</b> de {{ numero(s.funnel.sent) }} enviados</div>
+        <dl><dt>Estado</dt><dd>{{ textoTasa(s.rates.bounce, 2, 5) }}</dd></dl></article>
+      <article class="kpi" [ngClass]="claseTasa(s.rates.unsubscribe, 1, 3)"><div class="fila"><h3>Baja</h3></div>
+        <div class="cifra"><b>{{ porcentaje(s.rates.unsubscribe) }}</b> de {{ numero(s.funnel.sent) }} enviados</div>
+        <dl><dt>Estado</dt><dd>{{ textoTasa(s.rates.unsubscribe, 1, 3) }}</dd></dl></article>
+    </div>
+  } @else if (errorSemana()) {
+    <p class="ayuda">{{ errorSemana() }}</p>
+  } @else {
+    <div class="skeleton"><i></i><i></i></div>
+  }
+</div>
+
+
+<h2 class="titulo-seccion" style="margin-top: var(--l)">Créditos del Mes</h2>
+@if (errorCreditos()) {
+  <p class="ayuda">{{ errorCreditos() }}</p>
+} @else if (creditos() === null) {
+  <div class="tarjetas">
+    @for (i of [1, 2]; track i) { <div class="kpi skeleton"><i></i><i></i><i></i><i></i></div> }
+  </div>
+} @else {
+  <div class="tarjetas">
+    @for (c of creditos(); track c.provider) {
+      <article class="kpi" [ngClass]="estadoCredito(c).clase">
+        <div class="fila"><h3>{{ nombreProveedor(c) }}</h3>
+          <span class="pia-label" [ngClass]="estadoCredito(c).clase">{{ estadoCredito(c).texto }}</span></div>
+        <div class="cifra"><b>{{ numero(c.credits, 1) }}</b>
+          {{ c.monthlyBudget > 0 ? 'de ' + numero(c.monthlyBudget) + ' créditos en ' + c.period : 'créditos en ' + c.period + ' (sin tope)' }}</div>
+        <div class="barra-puntos"><i [style.width.%]="(c.percentUsed ?? 0) > 100 ? 100 : (c.percentUsed ?? 0)"></i></div>
+        <dl>
+          <dt>Usado</dt><dd>{{ c.percentUsed == null ? '—' : c.percentUsed + ' %' }}</dd>
+          <dt>Tope por Campaña</dt><dd>{{ c.perSearchRunLimit > 0 ? numero(c.perSearchRunLimit) : 'Sin tope' }}</dd>
+          <dt>Costo Estimado</dt><dd>{{ c.costUsd == null ? 'Sin precio configurado' : 'US$ ' + numero(c.costUsd, 2) }}</dd>
+          <dt>Saldo de la Cuenta</dt><dd>{{ saldo(c) }}</dd>
+        </dl>
+      </article>
+    }
+  </div>
+}
+}

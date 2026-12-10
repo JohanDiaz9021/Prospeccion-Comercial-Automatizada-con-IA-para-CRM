@@ -8,3 +8,5 @@ build/
 # Generados
 .gradle/
 bin/
+
+front/.angular/cache/
