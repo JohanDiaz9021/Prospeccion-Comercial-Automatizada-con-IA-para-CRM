@@ -1,0 +1,20 @@
+# Bloque del micro-front mf-prospeccion-ia para el docker-compose central del CRM.
+# Pegar dentro de "services:" del compose central (usa su red crm-network y sus secrets bitbucket_user/bitbucket_token).
+# No necesita variables en el .env: las URLs del backend van compiladas en el bundle.
+
+  mf-prospeccion-ia:
+    container_name: mf-prospeccion-ia
+    build:
+      context: .
+      dockerfile: Dockerfile.mf-prospeccion-ia
+      args:
+        GIT_BRANCH: main
+        NG_CONFIGURATION: production
+      secrets:
+        - bitbucket_user
+        - bitbucket_token
+    ports:
+      - "4202:80"
+    restart: unless-stopped
+    networks:
+      - crm-network

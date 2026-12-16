@@ -1,0 +1,262 @@
+@if (resumen(); as r) {
+  <div class="conteos-resumen" aria-live="polite">
+    <div class="dato-resumen" [class.destacado]="r.pending.draftsToReview > 0"><b>{{ numero(r.pending.draftsToReview) }}</b><span>por aprobar</span></div>
+    <div class="dato-resumen"><b>{{ numero(r.pending.queued) }}</b><span>en cola de envío</span></div>
+    <button type="button" class="dato-resumen enlace-dato" (click)="irAPanel.emit()"><b>{{ numero(r.funnel.sent) }}</b><span>enviados este mes</span></button>
+    <button type="button" class="dato-resumen enlace-dato" (click)="irAPanel.emit()"><b>{{ numero(r.funnel.replied) }}</b><span>respondieron este mes</span></button>
+    <button type="button" class="dato-resumen enlace-dato" (click)="irAPanel.emit()"><b>{{ numero(r.funnel.handedOff) }}</b><span>pasaron al vendedor</span></button>
+  </div>
+}
+
+<div class="tarjeta">
+  <div class="fila-campos">
+    <label class="campo"><span class="campo-etiqueta">Estado</span>
+      <select class="ancho-20" [(ngModel)]="estado" name="estado" (ngModelChange)="alCambiarFiltro()">
+        <option value="">Todos</option>
+        <option value="1">Por Revisar</option>
+        <option value="2">Aprobado</option>
+        <option value="3">Descartado</option>
+        <option value="4">Vencido</option>
+      </select></label>
+    <label class="campo"><span class="campo-etiqueta">Nombre</span>
+      <input class="ancho-20" maxlength="100" [(ngModel)]="filtroContacto" name="filtroContacto" placeholder="Nombre del contacto" (ngModelChange)="alCambiarFiltro(true)"></label>
+    <label class="campo"><span class="campo-etiqueta">Cargo</span>
+      <input class="ancho-20" maxlength="100" [(ngModel)]="filtroCargo" name="filtroCargo" placeholder="Cargo del contacto" (ngModelChange)="alCambiarFiltro(true)"></label>
+    <label class="campo"><span class="campo-etiqueta">Empresa</span>
+      <input class="ancho-20" maxlength="100" [(ngModel)]="filtroEmpresa" name="filtroEmpresa" placeholder="Nombre de la empresa" (ngModelChange)="alCambiarFiltro(true)"></label>
+    <label class="campo"><span class="campo-etiqueta">Fecha</span>
+      <select class="ancho-20" [(ngModel)]="filtroFecha" name="filtroFecha" (ngModelChange)="alCambiarFiltro()">
+        <option value="">Todas</option>
+        <option value="hoy">Hoy</option>
+        <option value="ayer">Ayer</option>
+        <option value="7">Últimos 7 Días</option>
+        <option value="30">Últimos 30 Días</option>
+        <option value="mes">Este Mes</option>
+        <option value="mesPasado">Mes Pasado</option>
+      </select></label>
+    <div class="grupo-botones">
+      <button type="button" class="pia-btn secondary" [disabled]="cargando()" (click)="limpiarFiltros()">
+        <span class="icono" aria-hidden="true">cleaning_services</span>Limpiar Filtros
+      </button>
+    </div>
+  </div>
+</div>
+
+@if (error()) {
+  <div class="pia-alert error" role="alert">
+    <span class="icono" aria-hidden="true">error</span>
+    <div><strong>No se Pudo Cargar la Bandeja</strong><p>{{ error() }}</p></div>
+  </div>
+}
+
+@if (aviso(); as a) {
+  <div class="pia-alert" [ngClass]="a.tipo" role="status">
+    <span class="icono" aria-hidden="true">{{ a.tipo === 'success' ? 'check_circle' : 'warning' }}</span>
+    <div><strong>{{ a.titulo }}</strong><p>{{ a.texto }}</p></div>
+  </div>
+}
+
+@if (cargando() && !pagina()) {
+  <div class="tarjeta skeleton"><i></i><i></i><i></i><i></i><i></i></div>
+}
+@if (pagina(); as p) {
+  @if (p.content.length === 0) {
+    <div class="tarjeta vacio">
+      <span class="icono" aria-hidden="true">{{ estado ? 'search_off' : 'inbox' }}</span>
+      <strong>{{ estado === '1' ? 'Nada por Revisar' : 'Sin Resultados' }}</strong>
+      <p class="ayuda">{{ estado === '1'
+        ? 'Los borradores llegan solos cuando una búsqueda o campaña encuentra contactos con correo.'
+        : 'No hay borradores con esos filtros.' }}</p>
+      @if (estado !== '1' || filtroContacto || filtroCargo || filtroEmpresa || filtroFecha) {
+        <button type="button" class="pia-btn secondary" (click)="limpiarFiltros()">
+          <span class="icono" aria-hidden="true">cleaning_services</span>Limpiar Filtros
+        </button>
+      }
+    </div>
+  } @else {
+    @if (aprobables(p).length) {
+      <div class="barra-acciones barra-seleccion">
+        <p class="ayuda">{{ seleccion().size ? seleccion().size + ' seleccionados' : 'Marque los borradores que ya revisó para aprobarlos juntos.' }}</p>
+        <button type="button" class="pia-btn primary" [class.cargando]="ocupado() === 'aprobarVarios'"
+                [disabled]="!seleccion().size || !!ocupado()" (click)="aprobarSeleccionados()">
+          <span class="icono" aria-hidden="true">{{ ocupado() === 'aprobarVarios' ? 'progress_activity' : 'send' }}</span>{{ ocupado() === 'aprobarVarios' ? 'Aprobando ' + progreso() : 'Aprobar Seleccionados' }}</button>
+      </div>
+    }
+    <div class="tabla-envoltura">
+      <table class="tabla tabla-bandeja">
+        <colgroup>
+          <col style="width:44px">
+          <col style="width:20%"><col style="width:16%"><col><col style="width:70px"><col style="width:80px">
+          <col style="width:70px"><col style="width:110px"><col style="width:100px"><col style="width:80px">
+        </colgroup>
+        <thead><tr>
+          <th class="centro">
+            @if (aprobables(p).length) {
+              <input type="checkbox" aria-label="Seleccionar todos los que se pueden aprobar" title="Seleccionar todos"
+                     [checked]="todosSeleccionados(p)" [disabled]="!!ocupado()" (change)="seleccionarTodos(p, $any($event.target).checked)">
+            }
+          </th>
+          <th>Contacto</th><th>Empresa</th><th>Asunto</th><th>Versión</th><th>Palabras</th>
+          <th>Avisos</th><th>Estado</th><th>Fecha</th><th>Acciones</th>
+        </tr></thead>
+        <tbody>
+          @for (d of p.content; track d.id) {
+            <tr>
+              <td class="centro">
+                @if (sePuedeAprobar(d)) {
+                  <input type="checkbox" [attr.aria-label]="'Seleccionar ' + contacto(d)" [checked]="seleccion().has(d.id)"
+                         [disabled]="!!ocupado()" (change)="alternar(d.id)">
+                }
+              </td>
+              <td [title]="contacto(d)">{{ contacto(d) }}</td>
+              <td [title]="d.organizationName ?? ''">{{ d.organizationName || '—' }}</td>
+              <td [title]="d.subject">{{ d.subject }}</td>
+              <td class="centro" [title]="d.editedByHuman ? 'Editada por una persona' : ''">{{ d.version }}{{ d.editedByHuman ? ' ✎' : '' }}</td>
+              <td class="derecha">{{ d.words ?? '—' }}</td>
+              <td class="centro"><span class="pia-label" [ngClass]="(d.warnings?.length ?? 0) ? 'warning' : 'success'">{{ d.warnings?.length ?? 0 }}</span></td>
+              <td class="centro"><span class="pia-label" [ngClass]="estados[d.statusCode]?.clase ?? ''">{{ estados[d.statusCode]?.texto ?? d.statusCode }}</span></td>
+              <td>{{ partesFecha(d.createdDate).fecha }}</td>
+              <td class="centro">
+                <button type="button" class="btn-icono" [title]="d.statusCode === '1' ? 'Revisar y aprobar' : 'Ver'"
+                        [attr.aria-label]="d.statusCode === '1' ? 'Revisar y aprobar' : 'Ver'" (click)="abrir(d.id)">
+                  <span class="icono" aria-hidden="true">{{ d.statusCode === '1' ? 'rate_review' : 'visibility' }}</span>
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="paginacion">
+      <span>Filas por página: 20 · {{ rango(p) }}</span>
+      <span>
+        <button type="button" class="btn-icono" title="Página anterior" aria-label="Página anterior" [disabled]="p.first" (click)="cargar(p.number - 1)">
+          <span class="icono" aria-hidden="true">chevron_left</span></button>
+        <button type="button" class="btn-icono" title="Página siguiente" aria-label="Página siguiente" [disabled]="p.last" (click)="cargar(p.number + 1)">
+          <span class="icono" aria-hidden="true">chevron_right</span></button>
+      </span>
+    </div>
+  }
+}
+
+<!-- Drawer de revisión (520 px) -->
+<dialog #drawer class="drawer" aria-labelledby="pia-drawer-titulo" (cancel)="alCancelarDrawer($event)">
+  <div class="drawer-cabeza">
+    <h2 id="pia-drawer-titulo">{{ borrador() ? 'Borrador para ' + (borrador()!.contactName || 'el contacto') : 'Borrador' }}</h2>
+    <button type="button" class="btn-icono" title="Cerrar" aria-label="Cerrar" (click)="cerrarDrawer()">
+      <span class="icono" aria-hidden="true">close</span></button>
+  </div>
+  <div class="drawer-cuerpo">
+    @if (avisoDrawer(); as a) {
+      <div class="pia-alert" [ngClass]="a.tipo" role="status">
+        <span class="icono" aria-hidden="true">{{ a.tipo === 'error' ? 'error' : 'check_circle' }}</span>
+        <div><strong>{{ a.titulo }}</strong><p>{{ a.texto }}</p></div>
+      </div>
+    }
+    @if (borrador(); as d) {
+      <dl class="solo-lectura">
+        <dt>Contacto</dt><dt>Empresa</dt>
+        <dd>{{ contacto(d) }}</dd><dd>{{ d.organizationName || '—' }}</dd>
+        <dt>Correo</dt><dt>Estado</dt>
+        <dd>{{ d.contactEmail || 'Sin correo (no se podrá aprobar)' }}</dd>
+        <dd><span class="pia-label" [ngClass]="estados[d.statusCode]?.clase ?? ''">{{ estados[d.statusCode]?.texto ?? d.statusCode }}</span></dd>
+      </dl>
+
+      @if (d.statusCode === '2' && d.scheduledAt) {
+        <div class="pia-alert success" style="margin-top: var(--m)"><span class="icono" aria-hidden="true">schedule_send</span>
+          <div><strong>En la Cola de Envío</strong>
+            <p>Sale el {{ partesFecha(d.scheduledAt).dia }} {{ partesFecha(d.scheduledAt).fecha }} a las {{ partesFecha(d.scheduledAt).hora }} (hora de Colombia).</p></div></div>
+      }
+      @if (d.statusCode === '3' && d.discardReason) {
+        <div class="pia-alert warning" style="margin-top: var(--m)"><span class="icono" aria-hidden="true">block</span>
+          <div><strong>Descartado</strong><p>{{ d.discardReason }}</p></div></div>
+      }
+
+      <div class="seccion-drawer">
+        @if (editando) {
+          <label class="campo"><span class="campo-etiqueta">Asunto <span class="obligatorio">*</span></span>
+            <input class="ancho-lleno" maxlength="255" [(ngModel)]="asunto" (ngModelChange)="hayCambios = true" name="asunto"
+                   [attr.aria-invalid]="!asunto.trim()"></label>
+          <div class="campo" style="margin-top: var(--m)"><span class="campo-etiqueta">Mensaje <span class="obligatorio">*</span></span>
+            <div class="editor-barra" role="toolbar" aria-label="Formato">
+              <button type="button" class="editor-boton" title="Negrita" aria-label="Negrita" (mousedown)="$event.preventDefault()" (click)="formato('bold')"><b>N</b></button>
+              <button type="button" class="editor-boton" title="Lista con viñetas" aria-label="Lista con viñetas" (mousedown)="$event.preventDefault()" (click)="formato('insertUnorderedList')">• Lista</button>
+            </div>
+            <div #editorCuerpo class="editor-correo vista-correo" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mensaje del correo"
+                 [attr.aria-invalid]="!cuerpo.trim()" [innerHTML]="d.body" (input)="alEscribir(editorCuerpo)" (paste)="alPegar($event)"></div>
+            <small class="ayuda">Escriba y corrija el texto como en un correo. Al guardar queda como una versión nueva; la anterior se conserva.</small></div>
+        } @else {
+          <h3>{{ d.subject }}</h3>
+          <div class="vista-correo" [innerHTML]="d.body"></div>
+          <p class="ayuda" style="margin-top: var(--xs)">{{ d.words ?? '—' }} palabras</p>
+          @if (d.statusCode === '1' && puedeAprobar) {
+            <div class="campo" style="margin-top: var(--m)"><span class="campo-etiqueta">Pedirle Cambios a Gemini</span>
+              <div class="chat-entrada chat-cambios">
+                <span class="chat-orbe" aria-hidden="true"></span>
+                <input type="text" maxlength="1000" [(ngModel)]="indicaciones" name="indicaciones" [disabled]="!!ocupado()" aria-label="Cambios que le pide a Gemini"
+                       placeholder="Ej.: más formal; ofrece soporte de SAP…" (keydown.enter)="$event.preventDefault(); redactarDeNuevo()">
+                <span class="chat-etiqueta">IA</span>
+              </div>
+              <small class="ayuda">Cambie el producto o agregue algo más que vender. Vacío = vuelve a redactar con el mensaje base.</small></div>
+            <div class="barra-acciones" style="margin-top: var(--xs); justify-content: flex-end">
+              <button type="button" class="pia-btn secondary" [class.cargando]="ocupado() === 'redactar'" [disabled]="!!ocupado()" (click)="redactarDeNuevo()"
+                      title="Gemini escribe una versión nueva del correo">
+                <span class="icono" aria-hidden="true">{{ ocupado() === 'redactar' ? 'progress_activity' : 'autorenew' }}</span>{{ ocupado() === 'redactar' ? 'Cargando…' : (indicaciones.trim() ? 'Redactar con Estos Cambios' : 'Redactar de Nuevo') }}</button>
+            </div>
+          }
+        }
+        @if (d.warnings?.length) {
+          <ul class="avisos-revision">
+            @for (w of d.warnings; track w) { <li>{{ textoAviso(w) }}</li> }
+          </ul>
+        }
+      </div>
+    } @else if (!avisoDrawer()) {
+      <div class="skeleton"><i></i><i></i><i></i><i></i><i></i></div>
+    }
+  </div>
+  <div class="drawer-pie">
+    @if (borrador(); as d) {
+      @if (d.statusCode === '1' && puedeAprobar) {
+        @if (editando) {
+          <button type="button" class="pia-btn secondary" [disabled]="!!ocupado()" (click)="descartarEdicion()">
+            <span class="icono" aria-hidden="true">close</span>Cancelar</button>
+          <button type="button" class="pia-btn primary" [class.cargando]="ocupado() === 'guardar'" [disabled]="!!ocupado()" (click)="guardar()">
+            <span class="icono" aria-hidden="true">{{ ocupado() === 'guardar' ? 'progress_activity' : 'save' }}</span>{{ ocupado() === 'guardar' ? 'Cargando…' : 'Guardar Versión' }}</button>
+        } @else {
+          <button type="button" class="pia-btn secondary" [disabled]="!!ocupado()" (click)="editar()">
+            <span class="icono" aria-hidden="true">edit</span>Editar</button>
+          <button type="button" class="pia-btn secondary" [disabled]="!!ocupado()" (click)="descartar()">
+            <span class="icono" aria-hidden="true">delete</span>Descartar</button>
+          <button type="button" class="pia-btn primary" [class.cargando]="ocupado() === 'aprobar'" [disabled]="!!ocupado() || !d.contactEmail" (click)="aprobar()"
+                  [title]="d.contactEmail ? '' : 'El contacto no tiene correo de trabajo'">
+            <span class="icono" aria-hidden="true">{{ ocupado() === 'aprobar' ? 'progress_activity' : 'send' }}</span>{{ ocupado() === 'aprobar' ? 'Cargando…' : 'Aprobar' }}</button>
+        }
+      } @else {
+        <button type="button" class="pia-btn secondary" (click)="cerrarDrawer()"><span class="icono" aria-hidden="true">close</span>Cerrar</button>
+      }
+    }
+  </div>
+</dialog>
+
+<!-- Confirmation Dialog (proceso o destructivo) -->
+<dialog #dialogo class="dialogo" (cancel)="alCancelarDialogo($event)">
+  @if (confirmacion(); as c) {
+    <div class="dialogo-cuerpo">
+      <span class="dialogo-icono" [class.info]="!c.destructivo" aria-hidden="true">{{ c.destructivo ? '!' : 'i' }}</span>
+      <h3>{{ c.titulo }}</h3>
+      <p>{{ c.texto }}</p>
+      @if (c.conMotivo) {
+        <label class="campo" style="margin-top: var(--m)"><span class="campo-etiqueta">Motivo <span class="obligatorio">*</span></span>
+          <textarea rows="3" maxlength="500" [(ngModel)]="motivo" name="motivo" placeholder="Ej.: el contacto ya es cliente"
+                    [attr.aria-invalid]="motivoInvalido"></textarea>
+          @if (motivoInvalido) { <small class="error-campo">Escriba el motivo.</small> }</label>
+      }
+    </div>
+    <div class="acciones-formulario">
+      <button type="button" class="pia-btn secondary" (click)="cerrarDialogo(null)"><span class="icono" aria-hidden="true">close</span>Cancelar</button>
+      <button type="button" class="pia-btn" [ngClass]="c.destructivo ? 'destructive' : 'primary'" (click)="aceptarDialogo()">
+        <span class="icono" aria-hidden="true">{{ c.icono }}</span>{{ c.boton }}</button>
+    </div>
+  }
+</dialog>

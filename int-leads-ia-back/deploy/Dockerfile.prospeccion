@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1.7
+# Imagen de despliegue de msa-prospeccion-crm (Prospección IA) para el compose central del CRM.
+# Copiar junto a los demás Dockerfile.* del repositorio de despliegue.
+FROM amazoncorretto:21 AS builder
+
+ARG GIT_BRANCH=dev
+WORKDIR /app
+RUN yum install -y git findutils dos2unix && yum clean all
+RUN --mount=type=secret,id=bitbucket_user \
+    --mount=type=secret,id=bitbucket_token \
+    BITBUCKET_USER="$(cat /run/secrets/bitbucket_user)" \
+    BITBUCKET_TOKEN="$(cat /run/secrets/bitbucket_token)" \
+    && git clone --depth 1 --branch "${GIT_BRANCH}" \
+       "https://${BITBUCKET_USER}:${BITBUCKET_TOKEN}@bitbucket.org/gestion-tecnologica-y-contable/int-leads-ia-back.git" . \
+    && git remote set-url origin https://bitbucket.org/gestion-tecnologica-y-contable/int-leads-ia-back.git
+# Sin tests: los de integración usan Testcontainers y necesitan Docker dentro del build.
+RUN dos2unix gradlew && chmod +x gradlew && ./gradlew clean bootJar -x test --no-daemon
+
+FROM amazoncorretto:21
+WORKDIR /app
+COPY --from=builder /app/build/libs/msa-prospeccion-crm.jar app.jar
+EXPOSE 8099
+ENV SPRING_PROFILES_ACTIVE=prod \
+    JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=UTC"
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

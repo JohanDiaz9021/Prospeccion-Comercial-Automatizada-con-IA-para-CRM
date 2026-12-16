@@ -1,0 +1,59 @@
+<section class="pia">
+  <div class="titulo-panel">
+    <div>
+      <h1>Prospección IA</h1>
+      <p class="descripcion">La búsqueda encuentra y redacta sola. Usted elige a quién desbloquear y aprueba el correo; el envío ocurre solo, en el horario permitido.</p>
+    </div>
+    @if (!api.sinPermiso()) {
+      <div class="titulo-acciones">
+        <span class="pia-chip" title="Buscar no gasta créditos: solo se gastan al desbloquear a una persona.">0 créditos</span>
+        @if (puedeEjecutar) {
+          <button type="button" class="pia-btn primary" (click)="abrirChat()">
+            <span class="icono" aria-hidden="true">auto_awesome</span>Abrir chat</button>
+        }
+      </div>
+    }
+  </div>
+
+  @if (api.sinPermiso()) {
+    <!-- Estado 8 del estándar (403): Error Screen con mensaje específico; la persona no ve el contenido. -->
+    <div class="pantalla-error" role="alert">
+      <span class="icono-error"><span class="icono" aria-hidden="true">lock</span></span>
+      <span class="codigo-error">Error 403</span>
+      <h2>No Tiene Permiso para Ver Prospección IA</h2>
+      <p>Su usuario no tiene asignada la acción de abrir este módulo. Pídala al administrador de Seguridad Interna.</p>
+      <div class="grupo-botones">
+        <button type="button" class="pia-btn primary" (click)="volverAlInicio()">
+          <span class="icono" aria-hidden="true">home</span>Volver al Inicio</button>
+        <button type="button" class="pia-btn tertiary" (click)="reintentar()">
+          <span class="icono" aria-hidden="true">refresh</span>Reintentar</button>
+      </div>
+    </div>
+  } @else {
+    <!-- Lo que hace una persona: buscar y aprobar. Configuración queda a un lado. -->
+    <nav class="tabs" role="tablist" aria-label="Prospección IA">
+      <button type="button" role="tab" class="tab" [class.activa]="pestana() === 'busqueda'"
+              [attr.aria-selected]="pestana() === 'busqueda'" (click)="ir('busqueda')">Buscar</button>
+      <button type="button" role="tab" class="tab" [class.activa]="pestana() === 'bandeja'"
+              [attr.aria-selected]="pestana() === 'bandeja'" (click)="ir('bandeja')">Correos por aprobar</button>
+      <button type="button" role="tab" class="tab" [class.activa]="pestana() === 'resumen'"
+              [attr.aria-selected]="pestana() === 'resumen'" (click)="ir('resumen')">Resumen semanal</button>
+      <span class="tabs-espacio"></span>
+      <button type="button" role="tab" class="tab secundaria" [class.activa]="pestana() === 'configuracion'"
+              [attr.aria-selected]="pestana() === 'configuracion'" (click)="ir('configuracion')">Configuración</button>
+    </nav>
+
+    @if (pestana() === 'busqueda') {
+      <app-pia-busqueda role="tabpanel" [puedeEjecutar]="puedeEjecutar" (irABandeja)="ir('bandeja')"
+                        [chatAbierto]="chatAbierto()" (chatAbiertoChange)="chatAbierto.set($event)"></app-pia-busqueda>
+    } @else if (pestana() === 'resumen') {
+      <app-pia-panel role="tabpanel" [soloResumen]="true" [puedeConfigurar]="puedeConfigurar"></app-pia-panel>
+    } @else if (pestana() === 'bandeja') {
+      <app-pia-bandeja role="tabpanel" [puedeAprobar]="puedeAprobar"></app-pia-bandeja>
+    }
+    <!-- La configuración se conserva al cambiar de pestaña: así no se pierden los cambios sin guardar. -->
+    @if (configuracionAbierta()) {
+      <app-pia-configuracion role="tabpanel" [hidden]="pestana() !== 'configuracion'" [puedeConfigurar]="puedeConfigurar"></app-pia-configuracion>
+    }
+  }
+</section>

@@ -1,0 +1,50 @@
+# Variables de entorno reales (nunca se suben)
+.env
+.env.*
+!.env.example
+
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# Java
+*.class
+*.log
+hs_err_pid*
+replay_pid*
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+# VS Code (se comparten solo las recomendaciones y el launch)
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+# Eclipse / extensión Java de VS Code
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+
+# Prueba de cobertura (1.7): resultados con datos de personas
+tools/prueba-cobertura/resultados/
+__pycache__/

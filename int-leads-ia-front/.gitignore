@@ -1,0 +1,14 @@
+# Dependencias (en local, node_modules es un enlace al de mf-cotizaciones) y salidas de compilación
+/node_modules
+/dist
+/out-tsc
+/.angular
+/coverage
+
+# Editor y sistema
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
+.DS_Store
+Thumbs.db

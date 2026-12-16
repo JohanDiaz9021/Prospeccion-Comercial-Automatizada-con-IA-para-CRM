@@ -1,0 +1,60 @@
+# syntax=docker/dockerfile:1.7
+# Imagen de despliegue del micro-front mf-prospeccion-ia (Prospección IA) para el compose central del CRM.
+# Copiar junto a los demás Dockerfile.* del repositorio de despliegue.
+#
+# Sirve los estáticos con nginx bajo /mf-prospeccion-ia/ (y también en / por si el proxy quita el prefijo).
+# gtc-crm-root (build production) lo carga desde https://crm.gtccorporation.net/mf-prospeccion-ia/remoteEntry.js.
+# Las URLs del backend van compiladas en el bundle (src/environments/environment.prod.ts): no hay variables de entorno.
+FROM node:20-alpine AS builder
+
+ARG GIT_BRANCH=main
+# production -> environment.prod.ts | qa -> environment.testing.ts
+ARG NG_CONFIGURATION=production
+WORKDIR /app
+RUN apk add --no-cache git
+RUN --mount=type=secret,id=bitbucket_user \
+    --mount=type=secret,id=bitbucket_token \
+    BITBUCKET_USER="$(cat /run/secrets/bitbucket_user)" \
+    BITBUCKET_TOKEN="$(cat /run/secrets/bitbucket_token)" \
+    && git clone --depth 1 --branch "${GIT_BRANCH}" \
+       "https://${BITBUCKET_USER}:${BITBUCKET_TOKEN}@bitbucket.org/gestion-tecnologica-y-contable/int-leads-ia-front.git" . \
+    && git remote set-url origin https://bitbucket.org/gestion-tecnologica-y-contable/int-leads-ia-front.git
+RUN npm ci --legacy-peer-deps --no-audit --no-fund
+RUN npx ng build --configuration "${NG_CONFIGURATION}"
+
+FROM nginx:alpine
+COPY --from=builder /app/dist/mf-prospeccion-ia /usr/share/nginx/html/mf-prospeccion-ia
+COPY <<'EOF' /etc/nginx/conf.d/default.conf
+# remoteEntry.js no lleva hash en el nombre: no cachearlo para que el CRM tome siempre la versión nueva.
+# Los demás archivos sí llevan hash (outputHashing=all).
+map $uri $mf_cache_control {
+    ~remoteEntry\.js$  "no-cache, no-store, must-revalidate";
+    default            "public, max-age=604800";
+}
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # Ruta publicada: /mf-prospeccion-ia/...
+    location /mf-prospeccion-ia/ {
+        # El shell (gtc-crm-root) puede vivir en otro origen: permitir que cargue remoteEntry.js y los chunks.
+        add_header Access-Control-Allow-Origin "*" always;
+        add_header Cache-Control $mf_cache_control always;
+        try_files $uri =404;
+    }
+
+    # Si el proxy de entrada quita el prefijo /mf-prospeccion-ia, servir igual desde la raíz.
+    location / {
+        rewrite ^/(.*)$ /mf-prospeccion-ia/$1 last;
+    }
+
+    location = /health {
+        access_log off;
+        return 200 "ok";
+    }
+}
+EOF
+EXPOSE 80
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD wget -qO- http://127.0.0.1/health || exit 1

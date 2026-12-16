@@ -1,0 +1,12 @@
+build/
+
+# Secretos y archivos locales
+.env
+.env.*
+!.env.example
+
+# Generados
+.gradle/
+bin/
+
+front/.angular/cache/

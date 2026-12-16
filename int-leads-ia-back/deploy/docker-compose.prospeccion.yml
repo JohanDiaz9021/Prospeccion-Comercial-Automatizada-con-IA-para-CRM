@@ -1,0 +1,75 @@
+# Bloque del servicio msa-prospeccion-crm para el docker-compose central del CRM.
+# Pegar dentro de "services:" del compose central (usa su red crm-network, sus secrets
+# bitbucket_user/bitbucket_token y el servicio msa-discovery-service).
+# Las llaves de Apollo, Hunter y Gemini NO van aquí: se leen de AWS SSM con los *_SSM_PARAMETER.
+
+  msa-prospeccion-crm:
+    container_name: msa-prospeccion-crm
+    build:
+      context: .
+      dockerfile: Dockerfile.prospeccion
+      args:
+        GIT_BRANCH: dev
+      secrets:
+        - bitbucket_user
+        - bitbucket_token
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8099
+      # Eureka (mismo valor que el resto de servicios)
+      EUREKA_URL: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE}
+      # Debe ser la misma clave con la que firma el gateway/msa-security
+      JWT_SECRET_KEY: ${JWT_SECRET}
+      # AWS (us-east-2): credenciales de BD por tenant en /bd/datasource/company/<tenant>/url|username|password|driverclass
+      AWS_REGION: ${AWS_REGION}
+      AWS_SSM_TENANT_BASE_PATH: ${PROSPECCION_SSM_TENANT_BASE_PATH:-/bd/datasource/company/}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      # Robot de prospección
+      PROSPECCION_TENANTS_ENABLED: ${PROSPECCION_TENANTS_ENABLED:-}
+      PROSPECCION_JOBS_ENABLED: ${PROSPECCION_JOBS_ENABLED:-false}
+      APOLLO_API_KEY_SSM_PARAMETER: ${APOLLO_API_KEY_SSM_PARAMETER}
+      HUNTER_API_KEY_SSM_PARAMETER: ${HUNTER_API_KEY_SSM_PARAMETER}
+      GEMINI_API_KEY_SSM_PARAMETER: ${GEMINI_API_KEY_SSM_PARAMETER}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      # Permisos por rol del token (VER, EJECUTAR, APROBAR, CONFIGURAR). ROLE_SUPERADMIN ya tiene todos;
+      # un rol que no esté aquí recibe 403. Un rol con espacios en el nombre no se puede poner por variable.
+      PROSPECCION_SECURITY_OPERATIONSBYROLE_ADMINISTRADOR: ${PROSPECCION_ROLE_ADMINISTRADOR:-VER,EJECUTAR,APROBAR,CONFIGURAR}
+      PROSPECCION_SECURITY_OPERATIONSBYROLE_COMERCIAL: ${PROSPECCION_ROLE_COMERCIAL:-VER,APROBAR}
+      # Envío de correo (Microsoft Graph desde el buzón de marketing)
+      MAILBOX_PROVIDER: ${MAILBOX_PROVIDER:-none}
+      MAILBOX_FROM_ADDRESS: ${MAILBOX_FROM_ADDRESS:-}
+      MAILBOX_FROM_NAME: ${MAILBOX_FROM_NAME:-Equipo Comercial GTC}
+      MAILBOX_COPY_APPROVER: ${MAILBOX_COPY_APPROVER:-true}
+      MAILBOX_READ_VIA_GRAPH: ${MAILBOX_READ_VIA_GRAPH:-false}
+      SMTP_OAUTH_TENANT_ID: ${SMTP_OAUTH_TENANT_ID:-}
+      SMTP_OAUTH_CLIENT_ID: ${SMTP_OAUTH_CLIENT_ID:-}
+      SMTP_OAUTH_CLIENT_SECRET: ${SMTP_OAUTH_CLIENT_SECRET:-}
+      # Datos legales y enlace de baja (Ley 2300 / habeas data). Sin NIT, dirección o política no se envía ningún correo.
+      LEGAL_COMPANY_NAME: ${LEGAL_COMPANY_NAME:-GTC Corporation}
+      LEGAL_NIT: ${LEGAL_NIT:-1000000}
+      LEGAL_ADDRESS: "${LEGAL_ADDRESS:-100 #5 – 169 No. 723B}"
+      LEGAL_PRIVACY_POLICY_URL: ${LEGAL_PRIVACY_POLICY_URL:-${COMPANY_PRIVACY_POLICY_LINK:-}}
+      UNSUBSCRIBE_BASE_URL: ${UNSUBSCRIBE_BASE_URL}
+      UNSUBSCRIBE_TOKEN_SECRET_SSM_PARAMETER: ${UNSUBSCRIBE_TOKEN_SECRET_SSM_PARAMETER}
+      # Calentamiento del buzón y entrega al CRM
+      WARMUP_ENABLED: ${WARMUP_ENABLED:-false}
+      WARMUP_START_DATE: ${WARMUP_START_DATE:-}
+      HANDOFF_ENABLED: ${HANDOFF_ENABLED:-true}
+      OPEN_PIXEL_ENABLED: ${OPEN_PIXEL_ENABLED:-false}
+      OPEN_PIXEL_BASE_URL: ${OPEN_PIXEL_BASE_URL:-}
+    ports:
+      - "8109:8099"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8099'"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+    depends_on:
+      msa-discovery-service:
+        condition: service_healthy
+    networks:
+      - crm-network

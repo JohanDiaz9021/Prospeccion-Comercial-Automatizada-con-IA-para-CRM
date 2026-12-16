@@ -1,0 +1,8 @@
+{
+  "/msa-prospeccion": {
+    "target": "http://localhost:4300",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "info"
+  }
+}
