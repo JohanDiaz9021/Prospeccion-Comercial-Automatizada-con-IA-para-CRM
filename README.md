@@ -4,29 +4,29 @@
 
 > En una frase: la persona de comercial describe a quién busca ("gerentes de TI de clínicas en Bogotá"), el sistema trae candidatos sin gastar créditos, ella elige a quién desbloquear, la IA redacta el correo, ella lo aprueba y el sistema lo envía, lee las respuestas y le pasa los interesados al vendedor.
 
-![Pestaña Buscar de Prospección IA: la persona escribe a quién quiere encontrar y la IA lo convierte en filtros](docs/img/prospeccion-ia-buscar.png)
+![Pestaña Buscar de Prospección IA: la persona escribe a quién quiere encontrar y la IA lo convierte en filtros](int-leads-ia-back/docs/img/prospeccion-ia-buscar.png)
 
-![Filtros de búsqueda: cargos, país, ciudad, sectores, tamaño de la empresa y repetición como campaña](docs/img/prospeccion-ia-filtros.png)
+![Filtros de búsqueda: cargos, país, ciudad, sectores, tamaño de la empresa y repetición como campaña](int-leads-ia-back/docs/img/prospeccion-ia-filtros.png)
 
-![Historial y campañas: búsquedas hechas con los prospectos que trajo Apollo, cuántos son nuevos, cuántos faltan por decidir y cuántos contactos se desbloquearon](docs/img/prospeccion-ia-historial.png)
+![Historial y campañas: búsquedas hechas con los prospectos que trajo Apollo, cuántos son nuevos, cuántos faltan por decidir y cuántos contactos se desbloquearon](int-leads-ia-back/docs/img/prospeccion-ia-historial.png)
 
-![Detalle de una búsqueda: personas que trajo Apollo, con nombre parcial, cargo y empresa, por decidir antes de desbloquearlas (todavía sin gastar créditos)](docs/img/prospeccion-ia-por-decidir.png)
+![Detalle de una búsqueda: personas que trajo Apollo, con nombre parcial, cargo y empresa, por decidir antes de desbloquearlas (todavía sin gastar créditos)](int-leads-ia-back/docs/img/prospeccion-ia-por-decidir.png)
 
-![Después de desbloquear: los contactos desbloqueados pasan a "Contacto con borrador" y su correo queda en Correos por Aprobar](docs/img/prospeccion-ia-desbloqueados.png)
+![Después de desbloquear: los contactos desbloqueados pasan a "Contacto con borrador" y su correo queda en Correos por Aprobar](int-leads-ia-back/docs/img/prospeccion-ia-desbloqueados.png)
 
-![Correos por Aprobar: los borradores que redactó la IA para los contactos desbloqueados, listos para revisar y aprobar (uno a uno o varios a la vez) antes de enviarse](docs/img/prospeccion-ia-correos-por-aprobar.png)
+![Correos por Aprobar: los borradores que redactó la IA para los contactos desbloqueados, listos para revisar y aprobar (uno a uno o varios a la vez) antes de enviarse](int-leads-ia-back/docs/img/prospeccion-ia-correos-por-aprobar.png)
 
 | Correo redactado por la IA | Edición manual |
 |---|---|
-| ![Borrador personalizado por la IA, con la opción de pedirle cambios a Gemini o redactarlo de nuevo](docs/img/prospeccion-ia-borrador-ia.png) | ![Edición manual del borrador: al guardar queda como una versión nueva y la anterior se conserva](docs/img/prospeccion-ia-borrador-editar.png) |
+| ![Borrador personalizado por la IA, con la opción de pedirle cambios a Gemini o redactarlo de nuevo](int-leads-ia-back/docs/img/prospeccion-ia-borrador-ia.png) | ![Edición manual del borrador: al guardar queda como una versión nueva y la anterior se conserva](int-leads-ia-back/docs/img/prospeccion-ia-borrador-editar.png) |
 
-![Correo tal como le llega al prospecto: sale del buzón de Marketing con copia (CC) a la persona que inició sesión, y al pie lleva el aviso de datos y el enlace de baja](docs/img/prospeccion-ia-correo-enviado.png)
+![Correo tal como le llega al prospecto: sale del buzón de Marketing con copia (CC) a la persona que inició sesión, y al pie lleva el aviso de datos y el enlace de baja](int-leads-ia-back/docs/img/prospeccion-ia-correo-enviado.png)
 
 > El correo sale del buzón corporativo de Marketing, pero **la persona que inició sesión en el CRM va en copia (CC)**. Así, si el prospecto responde a todos, la conversación sigue directamente con esa persona y no solo con el buzón que envía los correos.
 
-![Resumen Semanal: búsquedas, contactos desbloqueados, correos aprobados y enviados, embudo de la semana y tasas con semáforo](docs/img/prospeccion-ia-resumen-semanal.png)
+![Resumen Semanal: búsquedas, contactos desbloqueados, correos aprobados y enviados, embudo de la semana y tasas con semáforo](int-leads-ia-back/docs/img/prospeccion-ia-resumen-semanal.png)
 
-![Resumen Semanal: créditos del mes usados por cada proveedor de datos, con su tope por campaña y saldo](docs/img/prospeccion-ia-creditos.png)
+![Resumen Semanal: créditos del mes usados por cada proveedor de datos, con su tope por campaña y saldo](int-leads-ia-back/docs/img/prospeccion-ia-creditos.png)
 
 ### De un vistazo
 
@@ -74,7 +74,7 @@ Las versiones son las mismas que usan los repos del CRM (revisado el 2026-11-19 
 | Este repo (`msa-prospeccion-crm`) | `main` solo recibe PR | — |
 | `mf-cotizaciones`, `gtc-crm-root`, `msa-apigateway-crm`, `msa-params-crm` | `feature/prospeccion-ia` | `feature/deployCrm` (la rama activa del CRM) |
 
-Los PR usan la plantilla de [docs/desarrollo/plantilla-pull-request.md](docs/desarrollo/plantilla-pull-request.md).
+Los PR usan la plantilla de [docs/desarrollo/plantilla-pull-request.md](int-leads-ia-back/docs/desarrollo/plantilla-pull-request.md).
 
 ## Puesta en marcha local
 
@@ -108,7 +108,7 @@ powershell -ExecutionPolicy Bypass -File tools\crm-local\servicio.ps1 -Servicio 
 # -Servicio detener   cierra todos
 ```
 
-Con una base remota de desarrollo (en `.env`), los servicios usan esa base en vez del MySQL local; ver [tools/crm-local/README.md](tools/crm-local/README.md).
+Con una base remota de desarrollo (en `.env`), los servicios usan esa base en vez del MySQL local; ver [tools/crm-local/README.md](int-leads-ia-back/tools/crm-local/README.md).
 
 Comprobaciones con la app arriba (puerto `SERVER_PORT` del `.env`, 8099 en el ejemplo):
 
@@ -191,44 +191,44 @@ Capas: `Controller → Service (interfaz + impl) → DAO (interfaz + impl) → R
 
 | Documento | Para qué |
 |---|---|
-| [docs/negocio/panel.md](docs/negocio/panel.md) | Cifras del módulo: embudo por cohorte, tasas del periodo y créditos del mes (tarea 6.1). La pestaña Panel se retiró del front: sus tasas y créditos ahora se ven en **Resumen Semanal**; el servicio de `dashboard` es el mismo |
-| [docs/negocio/permisos.md](docs/negocio/permisos.md) | Permisos: las 4 operaciones (VER, EJECUTAR, APROBAR, CONFIGURAR), qué endpoint exige cada una, tabla de roles y conexión con Seguridad Interna (tarea 2.9) |
-| [docs/negocio/seguimiento.md](docs/negocio/seguimiento.md) | Seguimiento: respuestas, rebotes, quejas, "fuera de la oficina" y pedidos de baja leídos del buzón; píxel de aperturas apagado (tarea 5.4) |
-| [docs/negocio/perfil-de-interes.md](docs/negocio/perfil-de-interes.md) | Sectores, tamaños, ciudades, cargos y criterios de puntaje (`PROFILE_OF_INTEREST`) |
-| [docs/negocio/correo-de-contacto.md](docs/negocio/correo-de-contacto.md) | Cómo se consigue y se verifica el correo de cada contacto calificado (Apollo y Hunter), cuándo se descarta y cuánto cuesta (tarea 4.1) |
-| [docs/negocio/busqueda-y-campanas.md](docs/negocio/busqueda-y-campanas.md) | Búsqueda en lenguaje natural y campañas automáticas (diarias o semanales) con deduplicación contra el CRM: Apollo, exclusiones, calificación, correo, contacto y borrador (tareas 3.2 y 3.4) |
-| [docs/negocio/bandeja-de-borradores.md](docs/negocio/bandeja-de-borradores.md) | Bandeja de borradores: revisar, editar como versión nueva, descartar con motivo y aprobar (tarea 5.1) |
-| [docs/negocio/bajas.md](docs/negocio/bajas.md) | Bajas con enlace firmado: página pública de un clic, lista de bloqueo permanente y seguridad del token (tarea 5.5) |
-| [docs/negocio/cola-de-envio.md](docs/negocio/cola-de-envio.md) | Cola de envío: horario de la Ley 2300, festivos, límite diario y espaciado entre correos (tarea 5.3) |
-| [docs/negocio/paso-al-vendedor.md](docs/negocio/paso-al-vendedor.md) | Quien responde pasa al vendedor: tarea en el CRM sobre su prospecto, a nombre de quien aprobó el correo (tarea 5.6) |
-| [docs/negocio/envio-de-correos.md](docs/negocio/envio-de-correos.md) | Envío: qué lleva cada correo (pie legal, baja en un clic, Message-ID), reintentos y cómo probarlo con Mailpit (tarea 5.2) |
-| [docs/negocio/creditos.md](docs/negocio/creditos.md) | Topes de créditos de Apollo y Hunter por campaña y por mes, alertas y cómo se ajustan (tarea 4.2) |
-| [docs/desarrollo/pantallas-en-el-crm.md](docs/desarrollo/pantallas-en-el-crm.md) | Pantallas de Prospección IA dentro del CRM: módulo en mf-cotizaciones, ruta en el shell, estilos v5 encapsulados, permisos y cómo probarlo (tarea 3.3) |
-| [docs/desarrollo/estandar-de-interfaces.md](docs/desarrollo/estandar-de-interfaces.md) | Estándar de interfaces ES-GS-004 v5 aplicado a las pantallas del módulo (3.2, 5.1, 6.1, 6.2) y lo que falta decidir frente al CRM actual |
-| [docs/negocio/mensaje-base.md](docs/negocio/mensaje-base.md) | Correo modelo de la empresa, reglas del borrador (`BASE_MESSAGE`), cómo las revisa el sistema al redactar (tarea 4.3) y propuesta de pie legal |
+| [docs/negocio/panel.md](int-leads-ia-back/docs/negocio/panel.md) | Cifras del módulo: embudo por cohorte, tasas del periodo y créditos del mes (tarea 6.1). La pestaña Panel se retiró del front: sus tasas y créditos ahora se ven en **Resumen Semanal**; el servicio de `dashboard` es el mismo |
+| [docs/negocio/permisos.md](int-leads-ia-back/docs/negocio/permisos.md) | Permisos: las 4 operaciones (VER, EJECUTAR, APROBAR, CONFIGURAR), qué endpoint exige cada una, tabla de roles y conexión con Seguridad Interna (tarea 2.9) |
+| [docs/negocio/seguimiento.md](int-leads-ia-back/docs/negocio/seguimiento.md) | Seguimiento: respuestas, rebotes, quejas, "fuera de la oficina" y pedidos de baja leídos del buzón; píxel de aperturas apagado (tarea 5.4) |
+| [docs/negocio/perfil-de-interes.md](int-leads-ia-back/docs/negocio/perfil-de-interes.md) | Sectores, tamaños, ciudades, cargos y criterios de puntaje (`PROFILE_OF_INTEREST`) |
+| [docs/negocio/correo-de-contacto.md](int-leads-ia-back/docs/negocio/correo-de-contacto.md) | Cómo se consigue y se verifica el correo de cada contacto calificado (Apollo y Hunter), cuándo se descarta y cuánto cuesta (tarea 4.1) |
+| [docs/negocio/busqueda-y-campanas.md](int-leads-ia-back/docs/negocio/busqueda-y-campanas.md) | Búsqueda en lenguaje natural y campañas automáticas (diarias o semanales) con deduplicación contra el CRM: Apollo, exclusiones, calificación, correo, contacto y borrador (tareas 3.2 y 3.4) |
+| [docs/negocio/bandeja-de-borradores.md](int-leads-ia-back/docs/negocio/bandeja-de-borradores.md) | Bandeja de borradores: revisar, editar como versión nueva, descartar con motivo y aprobar (tarea 5.1) |
+| [docs/negocio/bajas.md](int-leads-ia-back/docs/negocio/bajas.md) | Bajas con enlace firmado: página pública de un clic, lista de bloqueo permanente y seguridad del token (tarea 5.5) |
+| [docs/negocio/cola-de-envio.md](int-leads-ia-back/docs/negocio/cola-de-envio.md) | Cola de envío: horario de la Ley 2300, festivos, límite diario y espaciado entre correos (tarea 5.3) |
+| [docs/negocio/paso-al-vendedor.md](int-leads-ia-back/docs/negocio/paso-al-vendedor.md) | Quien responde pasa al vendedor: tarea en el CRM sobre su prospecto, a nombre de quien aprobó el correo (tarea 5.6) |
+| [docs/negocio/envio-de-correos.md](int-leads-ia-back/docs/negocio/envio-de-correos.md) | Envío: qué lleva cada correo (pie legal, baja en un clic, Message-ID), reintentos y cómo probarlo con Mailpit (tarea 5.2) |
+| [docs/negocio/creditos.md](int-leads-ia-back/docs/negocio/creditos.md) | Topes de créditos de Apollo y Hunter por campaña y por mes, alertas y cómo se ajustan (tarea 4.2) |
+| [docs/desarrollo/pantallas-en-el-crm.md](int-leads-ia-back/docs/desarrollo/pantallas-en-el-crm.md) | Pantallas de Prospección IA dentro del CRM: módulo en mf-cotizaciones, ruta en el shell, estilos v5 encapsulados, permisos y cómo probarlo (tarea 3.3) |
+| [docs/desarrollo/estandar-de-interfaces.md](int-leads-ia-back/docs/desarrollo/estandar-de-interfaces.md) | Estándar de interfaces ES-GS-004 v5 aplicado a las pantallas del módulo (3.2, 5.1, 6.1, 6.2) y lo que falta decidir frente al CRM actual |
+| [docs/negocio/mensaje-base.md](int-leads-ia-back/docs/negocio/mensaje-base.md) | Correo modelo de la empresa, reglas del borrador (`BASE_MESSAGE`), cómo las revisa el sistema al redactar (tarea 4.3) y propuesta de pie legal |
 
 ## Operación y pruebas previas
 
 | Documento | Para qué |
 |---|---|
-| [docs/operacion/prerrequisitos-ti.md](docs/operacion/prerrequisitos-ti.md) | Lo que TI entrega: dominio secundario, buzones, DNS (SPF, DKIM, DMARC), permisos de API, facturación de Gemini y llaves en AWS SSM |
-| [docs/operacion/calentamiento-buzon.md](docs/operacion/calentamiento-buzon.md) | Calentamiento del buzón: el límite diario sube solo durante los primeros 15 días de envío, reglas para pausar y cómo encenderlo (tarea 1.12) |
-| [tools/prueba-cobertura/README.md](tools/prueba-cobertura/README.md) | Prueba de cobertura de Apollo y Hunter en Colombia (30 búsquedas, etapa sin créditos) |
-| [tools/crm-local/README.md](tools/crm-local/README.md) | CRM completo en local (login, gateway, Eureka, params, frontends) con msa-prospeccion y una sola base MySQL. Se arranca con `tools\crm-local\iniciar-crm.ps1` |
-| [tools/mini-front/README.md](tools/mini-front/README.md) | Mini front local para ver y probar el servicio: configuración del tenant (6.2) y prueba de calificación con contactos inventados (3.5). Se arranca con `tools\mini-front\iniciar.ps1` |
-| [tools/bruno/README.md](tools/bruno/README.md) | Colección de Bruno: cada endpoint del servicio y llamadas de ejemplo a Apollo, Hunter y Gemini (token de prueba con `tools/token-local`) |
-| [tools/entrega-crm/README.md](tools/entrega-crm/README.md) | Cómo editar los repos del CRM sin permiso de escritura y entregar los cambios en un ZIP al programador del CRM |
-| [src/main/resources/db/scripts/V1__prospeccion.sql](src/main/resources/db/scripts/V1__prospeccion.sql) | Las 11 tablas `la_*` del modelo de datos v3.5 (se crean en la base de cada tenant). Fuera del diagrama: `la_tenantconfig.COMPANY_LINKEDIN_URL` y `la_draft.MODEL` / `PROMPT_VERSION` |
-| [src/main/resources/db/scripts/V2__catalogos_y_etiquetas.sql](src/main/resources/db/scripts/V2__catalogos_y_etiquetas.sql) | Catálogos del módulo en `sy_mastertable` (TABLECODE 600 a 606: estados de búsqueda, borrador y envío, eventos, motivos de baja, niveles y tamaños) y etiquetas `lbl*` |
-| [src/main/resources/db/scripts/V3__evento_paso_al_vendedor.sql](src/main/resources/db/scripts/V3__evento_paso_al_vendedor.sql) | Solo para bases creadas antes de la tarea 5.6: agrega el evento "Pasó al vendedor" al catálogo 603 (las nuevas ya lo traen en V2) |
-| [src/main/resources/db/scripts/V4__desbloqueo_por_el_pm.sql](src/main/resources/db/scripts/V4__desbloqueo_por_el_pm.sql) | Solo para bases creadas con un V1 anterior al desbloqueo por la PM: agrega `CANDIDATE` y los estados `PENDIENTE`, `EN_PROCESO` y `DESCARTADO_PM` a `la_apolloseen` (las nuevas ya lo traen en V1) |
-| [tools/db-local/crm-stubs.sql](tools/db-local/crm-stubs.sql) | Solo local: versión mínima de las tablas del CRM a las que apuntan las FK, hasta tener la estructura real (tarea 2.11) |
+| [docs/operacion/prerrequisitos-ti.md](int-leads-ia-back/docs/operacion/prerrequisitos-ti.md) | Lo que TI entrega: dominio secundario, buzones, DNS (SPF, DKIM, DMARC), permisos de API, facturación de Gemini y llaves en AWS SSM |
+| [docs/operacion/calentamiento-buzon.md](int-leads-ia-back/docs/operacion/calentamiento-buzon.md) | Calentamiento del buzón: el límite diario sube solo durante los primeros 15 días de envío, reglas para pausar y cómo encenderlo (tarea 1.12) |
+| [tools/prueba-cobertura/README.md](int-leads-ia-back/tools/prueba-cobertura/README.md) | Prueba de cobertura de Apollo y Hunter en Colombia (30 búsquedas, etapa sin créditos) |
+| [tools/crm-local/README.md](int-leads-ia-back/tools/crm-local/README.md) | CRM completo en local (login, gateway, Eureka, params, frontends) con msa-prospeccion y una sola base MySQL. Se arranca con `tools\crm-local\iniciar-crm.ps1` |
+| [tools/mini-front/README.md](int-leads-ia-back/tools/mini-front/README.md) | Mini front local para ver y probar el servicio: configuración del tenant (6.2) y prueba de calificación con contactos inventados (3.5). Se arranca con `tools\mini-front\iniciar.ps1` |
+| [tools/bruno/README.md](int-leads-ia-back/tools/bruno/README.md) | Colección de Bruno: cada endpoint del servicio y llamadas de ejemplo a Apollo, Hunter y Gemini (token de prueba con `tools/token-local`) |
+| [tools/entrega-crm/README.md](int-leads-ia-back/tools/entrega-crm/README.md) | Cómo editar los repos del CRM sin permiso de escritura y entregar los cambios en un ZIP al programador del CRM |
+| [src/main/resources/db/scripts/V1__prospeccion.sql](int-leads-ia-back/src/main/resources/db/scripts/V1__prospeccion.sql) | Las 11 tablas `la_*` del modelo de datos v3.5 (se crean en la base de cada tenant). Fuera del diagrama: `la_tenantconfig.COMPANY_LINKEDIN_URL` y `la_draft.MODEL` / `PROMPT_VERSION` |
+| [src/main/resources/db/scripts/V2__catalogos_y_etiquetas.sql](int-leads-ia-back/src/main/resources/db/scripts/V2__catalogos_y_etiquetas.sql) | Catálogos del módulo en `sy_mastertable` (TABLECODE 600 a 606: estados de búsqueda, borrador y envío, eventos, motivos de baja, niveles y tamaños) y etiquetas `lbl*` |
+| [src/main/resources/db/scripts/V3__evento_paso_al_vendedor.sql](int-leads-ia-back/src/main/resources/db/scripts/V3__evento_paso_al_vendedor.sql) | Solo para bases creadas antes de la tarea 5.6: agrega el evento "Pasó al vendedor" al catálogo 603 (las nuevas ya lo traen en V2) |
+| [src/main/resources/db/scripts/V4__desbloqueo_por_el_pm.sql](int-leads-ia-back/src/main/resources/db/scripts/V4__desbloqueo_por_el_pm.sql) | Solo para bases creadas con un V1 anterior al desbloqueo por la PM: agrega `CANDIDATE` y los estados `PENDIENTE`, `EN_PROCESO` y `DESCARTADO_PM` a `la_apolloseen` (las nuevas ya lo traen en V1) |
+| [tools/db-local/crm-stubs.sql](int-leads-ia-back/tools/db-local/crm-stubs.sql) | Solo local: versión mínima de las tablas del CRM a las que apuntan las FK, hasta tener la estructura real (tarea 2.11) |
 
 ## Integración con el CRM
 
 | Documento | Para qué |
 |---|---|
-| [docs/crm/peticion-completa-y-dominio-de-prospectos.md](docs/crm/peticion-completa-y-dominio-de-prospectos.md) | Recorrido de una petición (frontend → gateway → msa-cotizaciones → MySQL), tablas de prospectos y tareas, endpoints y catálogos que usa el módulo, y preguntas abiertas para el equipo CRM |
+| [docs/crm/peticion-completa-y-dominio-de-prospectos.md](int-leads-ia-back/docs/crm/peticion-completa-y-dominio-de-prospectos.md) | Recorrido de una petición (frontend → gateway → msa-cotizaciones → MySQL), tablas de prospectos y tareas, endpoints y catálogos que usa el módulo, y preguntas abiertas para el equipo CRM |
 
 ## Pendientes en este repo
 
